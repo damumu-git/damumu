@@ -3,15 +3,17 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
-import 'session_transport.dart';
+
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'activity_text.dart';
+import 'adaptive_layout.dart';
 import 'auth.dart';
 import 'event_service.dart';
 import 'event_cover_image.dart';
 import 'l10n.dart';
+import 'session_transport.dart';
 
 const _api = String.fromEnvironment(
   'API_BASE_URL',
@@ -113,7 +115,10 @@ class _ActivitySeriesPageState extends State<ActivitySeriesPage> {
   void _refresh() => setState(() => _result = _load());
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) =>
+      AdaptiveContent(child: _buildPage(context));
+
+  Widget _buildPage(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(context.tr('seriesTitle'))),
     body: FutureBuilder(
       future: _result,
@@ -333,7 +338,10 @@ class _SeriesEditorState extends State<_SeriesEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) =>
+      AdaptiveContent(maxWidth: 700, child: _buildPage(context));
+
+  Widget _buildPage(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text(
         context.tr(widget.proposal ? 'seriesPartner' : 'seriesCreate'),
@@ -605,7 +613,10 @@ class _ActivityRecapPageState extends State<ActivityRecapPage> {
   );
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) =>
+      AdaptiveContent(maxWidth: 840, child: _buildPage(context));
+
+  Widget _buildPage(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(context.tr('seriesRecap'))),
     body: FutureBuilder(
       future: _story,
