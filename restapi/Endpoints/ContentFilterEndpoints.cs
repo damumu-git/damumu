@@ -9,7 +9,7 @@ public static class ContentFilterEndpoints
         var admin = api.MapGroup("/admin/content-filter").RequireAdmin();
         admin.MapGet("", async (Db db, CancellationToken ct) =>
             ApiSupport.Ok(await db.QueryAsync(
-                "SELECT term, is_enabled FROM content_filter_term ORDER BY is_enabled DESC, term",
+                "SELECT term, is_enabled, updated_at FROM content_filter_term ORDER BY is_enabled DESC, term",
                 cancellationToken: ct)));
 
         admin.MapPut("", async (ContentFilterTerm input, Db db, ContentFilter filter, CancellationToken ct) =>
@@ -20,7 +20,7 @@ public static class ContentFilterEndpoints
             var row = await db.QueryOneAsync("""
                 INSERT INTO content_filter_term (term, is_enabled) VALUES (@term, @enabled)
                 ON CONFLICT (term) DO UPDATE SET is_enabled=EXCLUDED.is_enabled, updated_at=now()
-                RETURNING term, is_enabled
+                RETURNING term, is_enabled, updated_at
                 """, new { term, enabled = input.IsEnabled }, ct);
             filter.Invalidate();
             return ApiSupport.Ok(row);

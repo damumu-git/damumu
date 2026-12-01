@@ -9,6 +9,8 @@ import { EmojiIcon, EmojiAssetManager, EmojiAssetSelect } from './EmojiAssets.js
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { API_BASE, api, mediaUrl } from './api'
 import { ListPager, PagedItems } from './ListPager.jsx'
+import { DateRangeFilter, ListSortOptions, LocalListTools, SortHeader } from './AdminListFilters.jsx'
+import { inDateRange, matchesListSearch, orderedRows, useListOrder } from './admin-list-model.js'
 import './App.css'
 import './preview-theme.css'
 
@@ -368,13 +370,15 @@ function UserDetail({ id, onBack }) {
 }
 
 function Users() {
+  const [order, setOrder] = useListOrder()
+  const [dates, setDates] = useState({})
   const dialog = useAdminDialog()
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
   const [role, setRole] = useState('')
   const [selectedId, setSelectedId] = useListDetail()
   const [notice, setNotice] = useState('')
-  const { resource, pager } = usePagedResource(api.users, { q: search, status, role })
+  const { resource, pager } = usePagedResource(api.users, { q: search, status, role, ...order, ...dates })
   const rows = resource.data?.data ?? []
 
   if (selectedId) return <UserDetail id={selectedId} onBack={() => { setSelectedId(null); resource.reload() }} />
@@ -396,14 +400,15 @@ function Users() {
         <span className="count-badge">{resource.data?.meta?.total ?? 0} 位用户</span>
       </div>
       {notice && <div className="notice" onClick={() => setNotice('')}>{notice}<span>×</span></div>}
-      <FilterBar search={search} setSearch={setSearch} placeholder="搜索昵称或用户 UUID">
+      <FilterBar search={search} setSearch={setSearch} placeholder="搜索昵称、用户 UUID 或中英韩地区">
         <select value={role} onChange={(event) => setRole(event.target.value)}><option value="">全部身份</option><option value="member">普通用户</option><option value="organizer">组织者</option><option value="admin">管理员</option></select>
         <select value={status} onChange={(event) => setStatus(event.target.value)}><option value="">全部状态</option><option value="active">正常</option><option value="suspended">暂停</option><option value="banned">封禁</option></select>
       </FilterBar>
+      <DateRangeFilter label="注册日期" value={dates} onApply={setDates} />
       <PageState {...resource} empty={!rows.length} onRetry={resource.reload}>
         <div className="table-wrap management-table">
           <table>
-            <thead><tr><th>用户</th><th>地区 / 身份</th><th>信誉</th><th>活动记录</th><th>安全信号</th><th>状态</th><th>操作</th></tr></thead>
+            <thead><tr><SortHeader field="name" order={order} onSort={setOrder}>用户</SortHeader><SortHeader field="region" order={order} onSort={setOrder}>地区 / 身份</SortHeader><SortHeader field="trust" order={order} onSort={setOrder}>信誉</SortHeader><SortHeader field="attendance" order={order} onSort={setOrder}>活动记录</SortHeader><SortHeader field="reports" order={order} onSort={setOrder}>安全信号</SortHeader><SortHeader field="status" order={order} onSort={setOrder}>状态</SortHeader><SortHeader field="date" order={order} onSort={setOrder}>注册时间</SortHeader><th>操作</th></tr></thead>
             <tbody>{rows.map((user) => (
               <tr key={user.id} className="clickable-row" onDoubleClick={() => setSelectedId(user.id)}>
                 <td><button type="button" className="detail-name-link identity" onClick={() => setSelectedId(user.id)} aria-label={`查看用户 ${user.nickname ?? user.id} 的详情`}><UserAvatar user={user} /><span><strong>{user.nickname ?? '未设置昵称'}</strong><small>{user.id}</small></span></button></td>
@@ -412,6 +417,7 @@ function Users() {
                 <td><strong>{user.attended_count}</strong><small className="block-note">参加 · {user.no_show_count} 爽约</small></td>
                 <td><span className={Number(user.report_count) ? 'signal-count danger-text' : 'signal-count'}>{user.report_count}</span><small className="cell-note"> 条举报</small></td>
                 <td><Status value={user.status} /></td>
+                <td>{formatDate(user.created_at)}</td>
                 <td><div className="row-actions"><button className="view-button" onClick={() => setSelectedId(user.id)}>查看详情</button>{user.status !== 'suspended' && <button onClick={() => changeStatus(user, 'suspended')}>暂停</button>}{user.status !== 'active' && <button onClick={() => changeStatus(user, 'active')}>恢复</button>}</div></td>
               </tr>
             ))}</tbody>
@@ -505,6 +511,7 @@ function EventCoverReview({ item, onReviewed }) {
 }
 
 function EventDetail({ id, onBack, onOpenMessages }) {
+  const [order, setOrder] = useListOrder()
   const dialog = useAdminDialog()
   const [notice, setNotice] = useState('')
   const [approvingUserId, setApprovingUserId] = useState(null)
@@ -581,8 +588,8 @@ function EventDetail({ id, onBack, onOpenMessages }) {
         </div>
         <section className="panel detail-section">
           <div className="section-heading"><div><span className="kicker">Participants</span><h3>成员与申请</h3></div><span>{payload.members?.length ?? 0} 人</span></div>
-          <PagedItems items={payload.members ?? []}>{(pageMembers) => (
-          <div className="table-wrap"><table><thead><tr><th>用户</th><th>角色</th><th>状态</th><th>人数</th><th>信誉</th><th>申请备注</th><th>加入时间</th><th>操作</th></tr></thead><tbody>{pageMembers.map((member) => <tr key={member.user_id}>
+          <PagedItems items={orderedRows(payload.members ?? [], order)} key={JSON.stringify(order)}>{(pageMembers) => (
+          <div className="table-wrap"><table><thead><tr><SortHeader field="nickname" order={order} onSort={setOrder}>用户</SortHeader><SortHeader field="member_role" order={order} onSort={setOrder}>角色</SortHeader><SortHeader field="status" order={order} onSort={setOrder}>状态</SortHeader><SortHeader field="party_size" order={order} onSort={setOrder}>人数</SortHeader><SortHeader field="trust_score" order={order} onSort={setOrder}>信誉</SortHeader><SortHeader field="application_note" order={order} onSort={setOrder}>申请备注</SortHeader><SortHeader field="created_at" order={order} onSort={setOrder}>加入时间</SortHeader><th>操作</th></tr></thead><tbody>{pageMembers.map((member) => <tr key={member.user_id}>
             <td><div className="identity"><span className="avatar">{(member.nickname ?? '慕').slice(0, 1)}</span><div><strong>{member.nickname ?? '未设置昵称'}</strong><small>{member.user_id}</small></div></div></td>
             <td>{member.member_role === 'organizer' ? '组织者' : '参与者'}</td><td><Status value={member.status} /></td><td>{member.party_size}</td><td>{Number(member.trust_score ?? 0).toFixed(1)}</td><td className="text-cell">{member.application_note || member.rejection_reason || '—'}</td><td>{formatDate(member.created_at)}</td>
             <td>{member.status === 'applied' ? <button className="button approve-button" disabled={approvingUserId !== null} onClick={() => approveMember(member)}>{approvingUserId === member.user_id ? '处理中…' : '通过申请'}</button> : <span className="muted-action">—</span>}</td>
@@ -596,6 +603,8 @@ function EventDetail({ id, onBack, onOpenMessages }) {
 }
 
 function Events({ pendingCovers, onOpenMessages }) {
+  const [order, setOrder] = useListOrder()
+  const [dates, setDates] = useState({})
   const dialog = useAdminDialog()
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
@@ -604,9 +613,9 @@ function Events({ pendingCovers, onOpenMessages }) {
   const [notice, setNotice] = useState('')
   const [selection, setSelection] = useState({ scope: '', ids: [] })
   const [bulkBusy, setBulkBusy] = useState(false)
-  const { resource, pager } = usePagedResource(api.events, { q: search, status, coverReview })
+  const { resource, pager } = usePagedResource(api.events, { q: search, status, coverReview, ...order, ...dates })
   const rows = resource.data?.data ?? []
-  const scope = JSON.stringify([search, status, coverReview, pager.page])
+  const scope = JSON.stringify([search, status, coverReview, dates, order, pager.page])
   const selected = selection.scope === scope ? selection.ids.filter((id) => rows.some((row) => row.id === id)) : []
 
   const bulk = async (action, ids) => {
@@ -641,7 +650,7 @@ function Events({ pendingCovers, onOpenMessages }) {
     <section className="panel full-panel management-panel">
       <div className="panel-heading management-heading"><div><span className="kicker">Supply operations</span><h3>活动管理</h3><p>检查供给质量、履约信息、成员构成和治理记录</p></div><span className="count-badge">{resource.data?.meta?.total ?? 0} 场活动</span></div>
       {notice && <div className="notice" onClick={() => setNotice('')}>{notice}<span>×</span></div>}
-      <FilterBar search={search} setSearch={setSearch} placeholder="搜索活动标题">
+      <FilterBar search={search} setSearch={setSearch} placeholder="搜索活动、组织者或中英韩地区">
         <select value={status} onChange={(event) => setStatus(event.target.value)}><option value="">全部状态</option><option value="draft">草稿</option><option value="published">已发布</option><option value="full">已满员</option><option value="hidden">已隐藏</option><option value="cancelled">已取消</option><option value="completed">已完成</option></select>
         <select aria-label="图片审核状态" value={coverReview} onChange={(event) => setCoverReview(event.target.value)}><option value="">全部图片状态</option>{Object.entries(coverReviewLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
         <button className="button secondary" onClick={() => { setSearch(''); setStatus(''); setCoverReview('pending') }}>待审图片 {pendingCovers}</button>
@@ -650,8 +659,9 @@ function Events({ pendingCovers, onOpenMessages }) {
         <button className="button secondary" disabled={bulkBusy || resource.loading} onClick={() => bulk('hide', selected)}>批量隐藏</button>
         <button className="button danger-button" disabled={bulkBusy || resource.loading} onClick={() => bulk('delete', selected)}>批量删除</button>
       </div>}
+      <DateRangeFilter label="活动日期" value={dates} onApply={setDates} />
       <PageState {...resource} empty={!rows.length} onRetry={resource.reload}>
-        <div className="table-wrap management-table"><table><thead><tr><th><input type="checkbox" aria-label="全选本页活动" checked={rows.length > 0 && selected.length === rows.length} onChange={(e) => setSelection({ scope, ids: e.target.checked ? rows.map((row) => row.id) : [] })} /></th><th>活动</th><th>组织者</th><th>时间 / 地点</th><th>参与情况</th><th>治理信号</th><th>状态</th><th>操作</th></tr></thead><tbody>{rows.map((event) => (
+        <div className="table-wrap management-table"><table><thead><tr><th><input type="checkbox" aria-label="全选本页活动" checked={rows.length > 0 && selected.length === rows.length} onChange={(e) => setSelection({ scope, ids: e.target.checked ? rows.map((row) => row.id) : [] })} /></th><SortHeader field="title" order={order} onSort={setOrder}>活动</SortHeader><SortHeader field="organizer" order={order} onSort={setOrder}>组织者</SortHeader><SortHeader field="starts" order={order} onSort={setOrder}>时间 / 地点</SortHeader><SortHeader field="attendance" order={order} onSort={setOrder}>参与情况</SortHeader><SortHeader field="reports" order={order} onSort={setOrder}>治理信号</SortHeader><SortHeader field="status" order={order} onSort={setOrder}>状态</SortHeader><th>操作</th></tr></thead><tbody>{rows.map((event) => (
           <tr key={event.id} className="clickable-row" onDoubleClick={() => setSelectedId(event.id)}>
             <td><input type="checkbox" aria-label={`选择 ${event.title}`} checked={selected.includes(event.id)} onChange={(e) => setSelection({ scope, ids: e.target.checked ? [...selected, event.id] : selected.filter((id) => id !== event.id) })} /></td>
             <td className="event-name-cell"><button type="button" className="detail-name-link event-name" onClick={() => setSelectedId(event.id)} aria-label={`查看活动 ${event.title} 的详情`}><span><EmojiIcon emoji={event.category_icon} url={event.category_icon_url} /></span><span><strong>{event.title}</strong><small>{event.category_name} · {event.id}</small></span></button></td>
@@ -747,6 +757,8 @@ function MessageDetail({ id, onBack, onOpenConversation }) {
 }
 
 function Messages({ messageEventFilter, onClearMessageEventFilter }) {
+  const [order, setOrder] = useListOrder()
+  const [dates, setDates] = useState({})
   const [queryInput, setQueryInput] = useState('')
   const [query, setQuery] = useState('')
   const [conversationType, setConversationType] = useState('')
@@ -758,7 +770,7 @@ function Messages({ messageEventFilter, onClearMessageEventFilter }) {
   const [conversationFilter, setConversationFilter] = useState(null)
   const [cursors, setCursors] = useState([null])
   const cursor = cursors.at(-1)
-  const resource = useResource(() => api.messages({ q: query, eventId: messageEventFilter?.id, conversationId: conversationFilter?.id, conversationType, messageType, status, days, reportedOnly, ...cursor }), [query, messageEventFilter?.id, conversationFilter?.id, conversationType, messageType, status, days, reportedOnly, cursor])
+  const resource = useResource(() => api.messages({ q: query, eventId: messageEventFilter?.id, conversationId: conversationFilter?.id, conversationType, messageType, status, days, reportedOnly, ...cursor, ...order, ...dates }), [query, messageEventFilter?.id, conversationFilter?.id, conversationType, messageType, status, days, reportedOnly, cursor, order, dates])
   const rows = resource.data?.data ?? []
   const next = resource.data?.meta?.next
   const resetPage = (setter, value) => { setter(value); setCursors([null]) }
@@ -787,7 +799,7 @@ function Messages({ messageEventFilter, onClearMessageEventFilter }) {
       {messageEventFilter && <div className="active-message-filter" role="status"><div><strong>当前活动：{messageEventFilter.title}</strong><small>{messageEventFilter.id}</small></div><button className="button secondary" onClick={onClearMessageEventFilter}>查看全部消息</button></div>}
       {conversationFilter && <div className="active-message-filter conversation-message-filter" role="status"><div><strong>完整会话：{conversationFilter.title}</strong><small>{conversationFilter.id} · 按保留期分页展示</small></div><button className="button secondary" onClick={() => { setConversationFilter(null); setCursors([null]) }}>{messageEventFilter ? '返回活动消息' : '查看全部消息'}</button></div>}
       <form className="filter-bar message-filters" onSubmit={submit}>
-        <label className="search-box"><input aria-label="消息搜索" placeholder="正文关键词、发送者、活动或 UUID" value={queryInput} onChange={(event) => setQueryInput(event.target.value)} maxLength={100} /></label>
+        <label className="search-box"><input aria-label="消息搜索" placeholder="正文、发送者、活动、中英韩地区或 UUID" value={queryInput} onChange={(event) => setQueryInput(event.target.value)} maxLength={100} /></label>
         <button className="button secondary" type="submit">搜索</button>
         <select aria-label="会话类型" value={conversationType} onChange={(event) => resetPage(setConversationType, event.target.value)}><option value="">全部会话</option><option value="event">活动群聊</option><option value="direct">私信</option></select>
         <select aria-label="消息类型" value={messageType} onChange={(event) => resetPage(setMessageType, event.target.value)}><option value="">全部消息</option><option value="text">文字</option><option value="image">图片</option><option value="file">文件</option><option value="system">系统消息</option></select>
@@ -795,8 +807,9 @@ function Messages({ messageEventFilter, onClearMessageEventFilter }) {
         <select aria-label="时间范围" value={days} onChange={(event) => resetPage(setDays, event.target.value)}><option value="1">24 小时</option><option value="7">最近 7 天</option><option value="30">最近 30 天</option><option value="93">全部保留期</option></select>
         <label className="filter-check"><input type="checkbox" checked={reportedOnly} onChange={(event) => resetPage(setReportedOnly, event.target.checked)} /> 仅被举报</label>
       </form>
+      <DateRangeFilter label="发送日期" value={dates} onApply={(value) => { setDates(value); setCursors([null]) }} />
       <PageState {...resource} empty={!rows.length} onRetry={resource.reload}>
-        <div className="table-wrap management-table"><table><thead><tr><th>时间</th><th>发送者</th><th>会话</th><th>内容摘要</th><th>举报</th><th>状态</th><th>操作</th></tr></thead><tbody>{rows.map((message) => {
+        <div className="table-wrap management-table"><table><thead><tr><SortHeader field="date" order={order} onSort={(key) => { setOrder(key); setCursors([null]) }}>时间</SortHeader><SortHeader field="sender" order={order} onSort={(key) => { setOrder(key); setCursors([null]) }}>发送者</SortHeader><SortHeader field="conversation" order={order} onSort={(key) => { setOrder(key); setCursors([null]) }}>会话</SortHeader><SortHeader field="body" order={order} onSort={(key) => { setOrder(key); setCursors([null]) }}>内容摘要</SortHeader><SortHeader field="reports" order={order} onSort={(key) => { setOrder(key); setCursors([null]) }}>举报</SortHeader><SortHeader field="status" order={order} onSort={(key) => { setOrder(key); setCursors([null]) }}>状态</SortHeader><th>操作</th></tr></thead><tbody>{rows.map((message) => {
           const messageStatus = message.deleted_at ? 'hidden' : message.recalled_at ? 'recalled' : 'visible'
           return <tr key={message.id} className="clickable-row" onDoubleClick={() => setSelectedId(message.id)}>
             <td><strong>{formatDate(message.created_at)}</strong><small className="block-note">{message.message_type}{message.edited_at ? ' · 已编辑' : ''}</small></td>
@@ -819,10 +832,13 @@ function Messages({ messageEventFilter, onClearMessageEventFilter }) {
 }
 
 function Reports() {
+  const [order, setOrder] = useListOrder()
+  const [dates, setDates] = useState({})
   const dialog = useAdminDialog()
+  const [search, setSearch] = useState('')
   const [status, setStatus] = useState('submitted')
   const [notice, setNotice] = useState('')
-  const { resource, pager } = usePagedResource(api.reports, { status })
+  const { resource, pager } = usePagedResource(api.reports, { status, q: search, ...order, ...dates })
   const rows = resource.data?.data ?? []
 
   const update = async (report, nextStatus) => {
@@ -850,6 +866,10 @@ function Reports() {
           <button className={status === item ? 'active' : ''} key={item || 'all'} onClick={() => setStatus(item)}>{item ? statusText[item] : '全部'}</button>
         ))}
       </div>
+      <FilterBar search={search} setSearch={setSearch} placeholder="搜索举报内容、用户、活动或编号">
+        <ListSortOptions order={order} onSort={setOrder} columns={[['priority', '优先级'], ['date', '举报时间'], ['reporter', '举报人'], ['target', '对象']]} />
+      </FilterBar>
+      <DateRangeFilter label="举报日期" value={dates} onApply={setDates} />
       <PageState {...resource} empty={!rows.length} onRetry={resource.reload}>
         <div className="report-grid">
           {rows.map((report) => (
@@ -940,6 +960,8 @@ function CategoryEditor({ category, rows, onClose, onSaved }) {
 }
 
 function Categories() {
+  const [order, setOrder] = useListOrder()
+  const [dates, setDates] = useState({})
   const [coverCategory, setCoverCategory] = useState(null)
   const dialog = useAdminDialog()
   const [notice, setNotice] = useState('')
@@ -948,9 +970,9 @@ function Categories() {
   const [editing, setEditing] = useState(undefined)
   const resource = useResource(api.categories, [])
   const rows = resource.data?.data ?? []
-  const visible = rows.filter((row) =>
-    (!level || row.level === level) &&
-    (!search || `${row.full_path} ${row.code} ${row.name_en_us ?? ''} ${row.name_ko_kr ?? ''}`.toLowerCase().includes(search.toLowerCase())))
+  const visible = orderedRows(rows.filter((row) =>
+    (!level || row.level === level) && inDateRange(row.created_at, dates) &&
+    matchesListSearch(search, row.full_path, row.code, row.name_en_us, row.name_ko_kr)), order)
   const toggle = async (category) => {
     try {
       await api.updateCategory(category.id, categoryPayload(category, { isActive: !category.is_active }))
@@ -966,9 +988,12 @@ function Categories() {
       <div className="category-summary">
         {[['全部', 0], ['大分类', 1], ['小分类', 2]].map(([label, value]) => <button className={level === value ? 'active' : ''} key={value} onClick={() => setLevel(value)}><strong>{value ? rows.filter((r) => r.level === value).length : rows.length}</strong><span>{label}</span></button>)}
       </div>
-      <FilterBar search={search} setSearch={setSearch} placeholder="搜索分类路径、代码或多语言名称" />
+      <FilterBar search={search} setSearch={setSearch} placeholder="搜索分类路径、代码或多语言名称">
+        <ListSortOptions order={order} onSort={setOrder} columns={[['name_zh_cn', '名称'], ['level', '层级'], ['sort_order', '排序值'], ['event_count', '活动数']]} />
+      </FilterBar>
+      <DateRangeFilter label="创建日期" value={dates} onApply={setDates} />
       <PageState {...resource} empty={!visible.length} onRetry={resource.reload}>
-        <PagedItems items={visible} key={level + ':' + search}>{(pageItems) => (
+        <PagedItems items={visible} key={JSON.stringify([level, search, dates, order])}>{(pageItems) => (
         <div className="category-grid">{pageItems.map((category) => (
           <article className={`category-card level-${category.level} ${category.is_active ? '' : 'disabled'}`} key={category.id} style={{ '--category-color': category.color || '#1F7A55' }}>
             <span className="category-icon"><EmojiIcon emoji={category.icon} url={category.icon_url} /></span>
@@ -1035,11 +1060,16 @@ function RegionEditor({ region, regions, onClose, onSaved }) {
 }
 
 function Regions() {
+  const [order, setOrder] = useListOrder()
+  const [dates, setDates] = useState({})
+  const [search, setSearch] = useState('')
   const dialog = useAdminDialog()
   const [notice, setNotice] = useState('')
   const [editing, setEditing] = useState(undefined)
   const resource = useResource(api.regions, [])
   const rows = resource.data?.data ?? []
+  const visible = orderedRows(rows.filter((row) => inDateRange(row.created_at, dates) &&
+    matchesListSearch(search, row.name_zh_cn, row.name_ko_kr, row.name_en_us, row.code, row.parent_name)), order)
   const saved = (message) => { setEditing(undefined); setNotice(message); resource.reload() }
   const toggle = async (region) => {
     try {
@@ -1052,9 +1082,11 @@ function Regions() {
     <section className="panel full-panel">
       <div className="panel-heading"><div><span className="kicker">Administrative regions</span><h3>行政地区</h3><p>标准代码保持稳定，名称、排序和 App 可见状态可由运营维护</p></div><button className="button primary" onClick={() => setEditing(null)}>＋ 新建地区</button></div>
       {notice && <div className="notice" onClick={() => setNotice('')}>{notice}<span>×</span></div>}
-      <PageState {...resource} empty={!rows.length} onRetry={resource.reload}>
-        <PagedItems items={rows}>{(pageItems) => (
-        <div className="table-wrap"><table><thead><tr><th>地区</th><th>代码</th><th>层级</th><th>English / 한국어</th><th>活动</th><th>启用</th><th>操作</th></tr></thead><tbody>{pageItems.map((region) => (
+      <FilterBar search={search} setSearch={setSearch} placeholder="搜索中英韩地区或代码" />
+      <DateRangeFilter label="创建日期" value={dates} onApply={setDates} />
+      <PageState {...resource} empty={!visible.length} onRetry={resource.reload}>
+        <PagedItems items={visible} key={JSON.stringify([search, dates, order])}>{(pageItems) => (
+        <div className="table-wrap"><table><thead><tr><SortHeader field="name_zh_cn" order={order} onSort={setOrder}>地区</SortHeader><SortHeader field="code" order={order} onSort={setOrder}>代码</SortHeader><SortHeader field="level" order={order} onSort={setOrder}>层级</SortHeader><SortHeader field="name_en_us" order={order} onSort={setOrder}>English / 한국어</SortHeader><SortHeader field="event_count" order={order} onSort={setOrder}>活动</SortHeader><SortHeader field="is_active" order={order} onSort={setOrder}>启用</SortHeader><th>操作</th></tr></thead><tbody>{pageItems.map((region) => (
           <tr key={region.code}><td><strong>{region.name_zh_cn}</strong><small className="block-note">{region.parent_name || '一级地区'}</small></td><td><code>{region.code}</code></td><td>{regionLevelLabels[region.level]}</td><td>{region.name_en_us}<small className="block-note">{region.name_ko_kr}</small></td><td>{region.event_count}</td><td><label className="switch"><input type="checkbox" checked={region.is_active} onChange={() => toggle(region)} /><span /></label></td><td><div className="row-actions"><button onClick={() => setEditing(region)}>编辑</button><button className="danger" onClick={async () => { if (!(await dialog.confirm(`确认删除「${region.name_zh_cn}」？`))) return; try { await api.deleteRegion(region.code); setNotice('地区已删除'); resource.reload() } catch (error) { setNotice(error.message) } }}>删除</button></div></td></tr>
         ))}</tbody></table></div>
         )}</PagedItems>
@@ -1106,7 +1138,9 @@ function SystemAvatars() {
         <button className="button primary">上传头像</button>
       </form>
       <PageState {...resource} empty={!rows.length} onRetry={resource.reload}>
-        <PagedItems items={rows}>{(pageItems) => (
+        <LocalListTools rows={rows} columns={[['name_zh_cn', '名称'], ['sort_order', '排序值'], ['created_at', '创建时间'], ['is_active', '启用状态']]}
+          searchFields={(row) => [row.name_zh_cn, row.name_en_us, row.name_ko_kr, row.code]} dateField="created_at" dateLabel="创建日期">
+          {(visible, key) => <PagedItems items={visible} key={key}>{(pageItems) => (
         <div className="avatar-grid">{pageItems.map((avatar) => (
           <article className={`avatar-card ${avatar.is_active ? '' : 'disabled'}`} key={avatar.id}>
             <img src={mediaUrl(avatar.image_url)} alt={avatar.name_zh_cn} />
@@ -1114,20 +1148,28 @@ function SystemAvatars() {
             <label className="switch"><input type="checkbox" checked={avatar.is_active} onChange={() => toggle(avatar)} /><span /></label>
           </article>
         ))}</div>
-        )}</PagedItems>
+        )}</PagedItems>}
+        </LocalListTools>
       </PageState>
     </section>
   )
 }
 
 function Audit() {
+  const [order, setOrder] = useListOrder()
+  const [dates, setDates] = useState({})
   const [search, setSearch] = useState('')
-  const { resource, pager } = usePagedResource(api.audit, { action: search })
+  const [action, setAction] = useState('')
+  const { resource, pager } = usePagedResource(api.audit, { q: search, action, ...order, ...dates })
   const rows = resource.data?.data ?? []
   return (
     <section className="panel full-panel">
       <div className="panel-heading"><div><span className="kicker">Immutable trail</span><h3>审计日志</h3><p>管理员高风险操作与敏感对象访问记录</p></div></div>
-      <FilterBar search={search} setSearch={setSearch} placeholder="按准确操作代码筛选" />
+      <FilterBar search={search} setSearch={setSearch} placeholder="搜索操作、执行人、对象或追踪编号">
+        <input aria-label="准确操作代码" placeholder="按准确操作代码筛选" value={action} onChange={(event) => setAction(event.target.value)} />
+        <ListSortOptions order={order} onSort={setOrder} columns={[['date', '时间'], ['action', '操作'], ['actor', '执行人'], ['target', '对象']]} />
+      </FilterBar>
+      <DateRangeFilter label="操作日期" value={dates} onApply={setDates} />
       <PageState {...resource} empty={!rows.length} onRetry={resource.reload}>
         <div className="timeline">{rows.map((row) => (
           <div className="timeline-item" key={row.id}><i /><time>{formatDate(row.created_at)}</time><div><strong>{row.action}</strong><p>{row.actor_name ?? '系统管理员'} · {row.target_type ?? 'system'} {row.target_id ? row.target_id.slice(0, 8) : ''}</p></div><code>{row.trace_id?.slice(0, 18) ?? '—'}</code></div>
@@ -1139,27 +1181,36 @@ function Audit() {
 }
 
 function EventLogPage() {
+  const [order, setOrder] = useListOrder()
+  const [dates, setDates] = useState({})
   const [level, setLevel] = useState('')
   const [days, setDays] = useState('7')
   const [authOnly, setAuthOnly] = useState(false)
   const [traceInput, setTraceInput] = useState('')
   const [traceId, setTraceId] = useState('')
+  const [searchInput, setSearchInput] = useState('')
+  const [search, setSearch] = useState('')
   const [cursors, setCursors] = useState([null])
   const cursor = cursors.at(-1)
-  const resource = useResource(() => api.eventLog({ level, days, authOnly, traceId, ...cursor }), [level, days, authOnly, traceId, cursor])
+  const resource = useResource(() => api.eventLog({ level, days, authOnly, traceId, q: search, ...cursor, ...order, ...dates }), [level, days, authOnly, traceId, search, cursor, order, dates])
   const rows = resource.data?.data ?? []
   const next = resource.data?.meta?.next
   const changeFilter = (setter, value) => { setter(value); setCursors([null]) }
   const submit = (event) => {
     event.preventDefault()
     const value = traceInput.trim()
-    if (value === traceId && !cursor) resource.reload()
-    else changeFilter(setTraceId, value)
+    const term = searchInput.trim()
+    if (value === traceId && term === search && !cursor) resource.reload()
+    else {
+      setSearch(term)
+      changeFilter(setTraceId, value)
+    }
   }
   return (
     <section className="panel full-panel">
       <div className="panel-heading"><div><span className="kicker">Event log</span><h3>事件日志</h3><p>查看 API 请求失败和服务异常，使用追踪编号定位具体请求。</p></div></div>
       <form className="filter-bar event-log-filters" onSubmit={submit}>
+        <label className="search-box"><input aria-label="搜索事件日志" placeholder="来源、接口、错误代码或追踪编号" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} maxLength={100} /></label>
         <label className="search-box"><input aria-label="追踪编号" placeholder="输入完整追踪编号" value={traceInput} onChange={(event) => setTraceInput(event.target.value)} maxLength={80} /></label>
         <button className="button secondary" type="submit">查询</button>
         <select aria-label="日志级别" value={level} onChange={(event) => changeFilter(setLevel, event.target.value)}>
@@ -1170,9 +1221,10 @@ function EventLogPage() {
         </select>
         <label><input type="checkbox" checked={authOnly} onChange={(event) => changeFilter(setAuthOnly, event.target.checked)} /> 仅登录与注册</label>
       </form>
+      <DateRangeFilter label="发生日期" value={dates} onApply={(value) => { setDates(value); setCursors([null]) }} />
       <PageState {...resource} empty={!rows.length} onRetry={resource.reload}>
         <div className="table-wrap event-log-table"><table>
-          <thead><tr><th>时间</th><th>级别</th><th>来源 / 接口</th><th>错误代码</th><th>追踪编号</th></tr></thead>
+          <thead><tr><SortHeader field="date" order={order} onSort={(key) => { setOrder(key); setCursors([null]) }}>时间</SortHeader><SortHeader field="level" order={order} onSort={(key) => { setOrder(key); setCursors([null]) }}>级别</SortHeader><SortHeader field="route" order={order} onSort={(key) => { setOrder(key); setCursors([null]) }}>来源 / 接口</SortHeader><SortHeader field="code" order={order} onSort={(key) => { setOrder(key); setCursors([null]) }}>错误代码</SortHeader><SortHeader field="trace" order={order} onSort={(key) => { setOrder(key); setCursors([null]) }}>追踪编号</SortHeader></tr></thead>
           <tbody>{rows.map((row) => (
             <tr key={row.id}>
               <td><time dateTime={row.occurred_at}>{new Date(row.occurred_at).toLocaleString('zh-CN', { hour12: false })}</time></td>
@@ -1206,11 +1258,14 @@ function EventLogPage() {
 }
 
 function Suggestions() {
+  const [order, setOrder] = useListOrder()
+  const [dates, setDates] = useState({})
   const dialog = useAdminDialog()
+  const [search, setSearch] = useState('')
   const [unanswered, setUnanswered] = useState(false)
   const [busy, setBusy] = useState(null)
   const [notice, setNotice] = useState('')
-  const { resource, pager } = usePagedResource(api.suggestions, { unanswered })
+  const { resource, pager } = usePagedResource(api.suggestions, { unanswered, q: search, ...order, ...dates })
   const rows = resource.data?.data ?? []
   const reply = async (id) => {
     const text = await dialog.prompt('每条建议可回复一次，请确认内容后发送')
@@ -1227,10 +1282,11 @@ function Suggestions() {
   return <section className="panel full-panel">
     <div className="panel-heading"><div><h3>用户建议</h3><p>查看改进建议，每条建议可回复一次。</p></div></div>
     {notice && <div className="notice" role="status">{notice}</div>}
-    <div className="filter-bar"><label><input type="checkbox" checked={unanswered} onChange={(e) => setUnanswered(e.target.checked)} /> 仅待回复</label></div>
+    <FilterBar search={search} setSearch={setSearch} placeholder="搜索用户、建议或回复"><label><input type="checkbox" checked={unanswered} onChange={(e) => setUnanswered(e.target.checked)} /> 仅待回复</label></FilterBar>
+      <DateRangeFilter label="提交日期" value={dates} onApply={setDates} />
     <PageState {...resource} empty={!rows.length} onRetry={resource.reload}>
       <div className="table-wrap"><table>
-        <thead><tr><th>用户</th><th>建议</th><th>回复</th><th>提交时间</th><th>操作</th></tr></thead>
+        <thead><tr><SortHeader field="name" order={order} onSort={setOrder}>用户</SortHeader><SortHeader field="body" order={order} onSort={setOrder}>建议</SortHeader><SortHeader field="reply" order={order} onSort={setOrder}>回复</SortHeader><SortHeader field="date" order={order} onSort={setOrder}>提交时间</SortHeader><th>操作</th></tr></thead>
         <tbody>{rows.map((row) => <tr key={row.id}>
           <td>{row.nickname ?? row.user_id}</td><td className="suggestion-text">{row.body}</td>
           <td className="suggestion-text">{row.reply ?? '待回复'}</td><td>{formatDate(row.created_at)}</td>
@@ -1258,11 +1314,14 @@ function Settings() {
       <div className="panel-heading"><div><span className="kicker">Feature control</span><h3>功能开关</h3><p>不发版控制灰度能力；不得在配置中保存密钥</p></div></div>
       {notice && <div className="notice" onClick={() => setNotice('')}>{notice}<span>×</span></div>}
       <PageState {...resource} empty={!rows.length} onRetry={resource.reload}>
-        <PagedItems items={rows}>{(pageItems) => (
+        <LocalListTools rows={rows} columns={[['key', '功能名称'], ['updated_at', '更新时间'], ['enabled', '启用状态']]}
+          searchFields={(row) => [row.key, row.description]} dateField="updated_at" dateLabel="更新日期">
+          {(visible, key) => <PagedItems items={visible} key={key}>{(pageItems) => (
         <div className="settings-list">{pageItems.map((flag) => (
           <div className="setting-row" key={flag.key}><div className="setting-code">{flag.key.slice(0, 2).toUpperCase()}</div><div><strong>{flag.key}</strong><p>{flag.description || '暂无说明'}</p><small>版本 {flag.version} · {formatDate(flag.updated_at)}</small></div><label className="switch"><input type="checkbox" checked={flag.enabled} onChange={() => toggle(flag)} /><span /></label></div>
         ))}</div>
-        )}</PagedItems>
+        )}</PagedItems>}
+        </LocalListTools>
       </PageState>
     </section>
   )

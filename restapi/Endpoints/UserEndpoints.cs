@@ -343,7 +343,7 @@ public static class UserEndpoints
                 """, new { userId }, ct));
         });
 
-        api.MapGet("/me/activities", async (HttpContext context, Db db, string? status, int? limit, string? cursor, string? q, string? eventState, bool? owned, CancellationToken ct) =>
+        api.MapGet("/me/activities", async (HttpContext context, Db db, string? status, int? limit, string? cursor, string? q, string? eventState, bool? owned, bool? confirmedOnly, CancellationToken ct) =>
         {
             context.Response.Headers.CacheControl = "private, no-store";
             var userId = ApiSupport.RequireUserId(context);
@@ -406,6 +406,8 @@ public static class UserEndpoints
                 ) s ON true
                 WHERE em.user_id=@userId
                   AND (@status IS NULL OR em.status=@status)
+                  AND (NOT @confirmedOnly OR e.organizer_user_id=@userId
+                       OR (em.status IN ('approved','attended') AND em.left_at IS NULL))
                   AND e.deleted_at IS NULL
                 )
                 SELECT * FROM records
@@ -420,7 +422,7 @@ public static class UserEndpoints
                   AND (NOT @hasCursor OR (COALESCE(starts_at,@epoch),id) < (@cursorStart,@cursorId))
                 ORDER BY COALESCE(starts_at,@epoch) DESC,id DESC
                 LIMIT @take
-                """, new { userId, status, q, owned, eventState, epoch = DateTime.UnixEpoch,
+                """, new { userId, status, q, owned, eventState, confirmedOnly = confirmedOnly == true, epoch = DateTime.UnixEpoch,
                     hasCursor = position is not null, cursorStart = position?.CreatedAt ?? DateTime.UnixEpoch,
                     cursorId = position?.ActivityId ?? Guid.Empty, take = limit.HasValue ? take+1 : int.MaxValue }, ct);
             await ActivityLocalization.AttachAsync(db, rows, ct);

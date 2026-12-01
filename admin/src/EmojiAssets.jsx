@@ -1,6 +1,7 @@
 import { FilePicker } from './AdminControls.jsx'
 import { createContext, useContext, useEffect, useState } from 'react'
 import { PagedItems } from './ListPager.jsx'
+import { LocalListTools } from './AdminListFilters.jsx'
 import { api, mediaUrl } from './api'
 import './emoji-assets.css'
 
@@ -46,7 +47,6 @@ export function EmojiAssetManager() {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(null)
-  const [search, setSearch] = useState('')
   const load = () => api.adminEmojiAssets().then((response) => { setRows(response.data); setError('') })
     .catch((reason) => setError(reason.message)).finally(() => setLoading(false))
   useEffect(() => { load() }, [])
@@ -78,8 +78,10 @@ export function EmojiAssetManager() {
       <button className="button primary" disabled={busy} onClick={() => setEditing({})}>上传新图标</button></div>
     {error && <p role="alert">{error} <button className="button secondary" onClick={load}>重新读取</button></p>}
     {loading && <p>正在读取图标…</p>}
-    <label className="emoji-search">搜索图标<input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="名称、资源键或Emoji" /></label>
-    <PagedItems key={search} items={rows.filter((row) => `${row.name} ${row.key} ${row.emoji}`.includes(search))}>{(pageItems) =>
+    <LocalListTools rows={rows} dateField="updated_at" dateLabel="更新日期"
+      columns={ [['name', '名称'], ['key', '资源键'], ['updated_at', '更新时间'], ['is_active', '启用状态']] }
+      searchFields={(row) => [row.name, row.key, row.emoji]}>
+    {(visible, key) => <PagedItems key={key} items={visible}>{(pageItems) =>
     <div className="emoji-library">{pageItems.map((row) =>
       <article className="emoji-tile" key={row.key}>
         <EmojiIcon emoji={row.emoji} url={row.image_url} size={64} />
@@ -88,7 +90,8 @@ export function EmojiAssetManager() {
         <button disabled={busy} onClick={() => setEditing(row)}>替换图片 / 名称</button>
         <button disabled={busy} onClick={() => toggle(row)}>{row.is_active ? '停用' : '启用'}</button>
       </article>)}</div>
-    }</PagedItems>
+    }</PagedItems>}
+    </LocalListTools>
     {!loading && !rows.length && !error && <p>暂无图标，请上传。</p>}
     {editing && <div className="dialog-backdrop"><form className="dialog" onSubmit={save}>
       <div className="dialog-head"><h3>{editing.key ? '替换图标' : '上传新图标'}</h3><button type="button" aria-label="关闭弹窗" disabled={busy} onClick={() => setEditing(null)}>×</button></div>

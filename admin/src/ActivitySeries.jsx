@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from './api'
+import { LocalListTools } from './AdminListFilters.jsx'
 
 export default function ActivitySeries() {
   const [rows, setRows] = useState(null)
@@ -48,10 +49,15 @@ export default function ActivitySeries() {
     <section className="panel">
       <h2>组织者与场地申请</h2>
       {rows?.length === 0 && <p>暂无申请。</p>}
-      <ul>{rows?.map((row) => <li key={row.id}>
+      {rows && <LocalListTools rows={rows} dateField="created_at" dateLabel="申请日期"
+        columns={ [['kind', '合作类型'], ['nickname', '申请人'], ['region_name', '地区'], ['created_at', '提交时间']] }
+        searchFields={(row) => [row.kind === 'venue' ? '场地合作' : '组织者申请',
+          row.nickname, row.user_id, row.region_name, row.region_name_ko_kr, row.region_name_en_us, row.region_code, row.body]}>
+        {(visible) => <ul>{visible.map((row) => <li key={row.id}>
         <strong>{row.kind === 'venue' ? '场地合作' : '组织者申请'} · {row.region_name}</strong>
-        <p>{row.body}</p><small>{row.user_id} · {new Date(row.created_at).toLocaleString()}</small>
-      </li>)}</ul>
+        <p>{row.body}</p><small>{row.nickname || row.user_id} · {new Date(row.created_at).toLocaleString()}</small>
+      </li>)}</ul>}
+      </LocalListTools>}
     </section>
   </div>
 }

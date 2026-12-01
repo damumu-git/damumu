@@ -36,6 +36,7 @@ import 'friends.dart';
 import 'feedback.dart';
 import 'feedback_model.dart';
 import 'form_help.dart';
+import 'chat_edge_back.dart';
 import 'l10n.dart';
 import 'build_failure.dart';
 import 'browse_regions.dart';
@@ -343,6 +344,8 @@ class EventItem {
   final bool beginnerFriendly;
   final bool beginnerFriendlyVerified;
   final String? coverUrl;
+  String? get approvedHomeCover =>
+      localizedContent?['cover_review_status'] == 'approved' ? coverUrl : null;
   final String? categoryCoverUrl;
   final String? coverCategoryCode;
   final String? coverSubcategoryCode;
@@ -505,6 +508,7 @@ class _AppShellState extends State<AppShell> {
   bool _eventsLoadFailed = false;
   static const _pageSize = 20;
   int? _eventTotalCount;
+  ActivitySort _homeSort = ActivitySort.nearby;
   String? _nextEventCursor;
   bool _eventsRefreshing = false;
   int _eventGeneration = 0;
@@ -662,14 +666,26 @@ class _AppShellState extends State<AppShell> {
 
   Future<void> _fetchEventPage(int generation, {required bool append}) async {
     try {
-      final page = await (widget.eventLoader ?? EventService.recommendations)(
-        latitude: _latitude,
-        longitude: _longitude,
-        city: _cityCode,
-        district: _districtCode,
-        limit: _pageSize,
-        cursor: _nextEventCursor,
-      );
+      final loader = widget.eventLoader;
+      final page = await (loader != null
+          ? loader(
+              latitude: _latitude,
+              longitude: _longitude,
+              city: _cityCode,
+              district: _districtCode,
+              limit: _pageSize,
+              cursor: _nextEventCursor,
+            )
+          : EventService.list(
+              latitude: _latitude,
+              longitude: _longitude,
+              city: _cityCode,
+              district: _districtCode,
+              limit: _pageSize,
+              cursor: _nextEventCursor,
+              recommended: _homeSort == ActivitySort.nearby,
+              startingSoon: _homeSort == ActivitySort.soonest,
+            ));
       if (!mounted || generation != _eventGeneration) return;
       final rows = page.items;
       // Convert before mutating the cursor or deduplication state so retries
@@ -765,6 +781,14 @@ class _AppShellState extends State<AppShell> {
       HomePage(
         events: _events,
         totalCount: _eventTotalCount,
+        sort: _homeSort,
+        onSortChanged: (sort) {
+          if (_homeSort == sort) return;
+          setState(() => _homeSort = sort);
+          if (widget.loadRemoteEvents || widget.eventLoader != null) {
+            _loadEvents();
+          }
+        },
         onOpenNotifications: _openNotifications,
         onOpen: _openEvent,
         onLocationChanged: _locationChanged,
@@ -1020,6 +1044,52 @@ class PagePadding extends StatelessWidget {
       Padding(padding: const EdgeInsets.fromLTRB(20, 12, 20, 24), child: child);
 }
 
+enum ActivitySort { nearby, soonest, newest }
+
+int compareNewest(EventItem a, EventItem b, {int fallback = 0}) {
+  final first = DateTime.tryParse('${a.localizedContent?['created_at']}');
+  final second = DateTime.tryParse('${b.localizedContent?['created_at']}');
+  if (first == null && second == null) return fallback;
+  if (first == null) return 1;
+  if (second == null) return -1;
+  final order = second.compareTo(first);
+  return order == 0 ? fallback : order;
+}
+
+class ActivitySortPicker extends StatelessWidget {
+  const ActivitySortPicker({
+    required this.value,
+    required this.onChanged,
+    this.allowNearby = false,
+    super.key,
+  });
+
+  final ActivitySort value;
+  final ValueChanged<ActivitySort> onChanged;
+  final bool allowNearby;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<ActivitySort>(
+    initialValue: value,
+    onSelected: onChanged,
+    itemBuilder: (context) => [
+      for (final option in ActivitySort.values)
+        if (allowNearby || option != ActivitySort.nearby)
+          PopupMenuItem(
+            value: option,
+            child: Text(context.tr('activitySort_${option.name}')),
+          ),
+    ],
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Text(
+        '${context.tr('activitySort')}: ${context.tr('activitySort_${value.name}')}',
+        style: const TextStyle(fontWeight: FontWeight.w700),
+      ),
+    ),
+  );
+}
+
 class HomePage extends StatefulWidget {
   const HomePage({
     required this.events,
@@ -1027,6 +1097,8 @@ class HomePage extends StatefulWidget {
     required this.onRetry,
     this.footer,
     this.totalCount,
+    this.sort = ActivitySort.nearby,
+    this.onSortChanged,
     this.onOpenNotifications,
     this.onRefresh,
     this.onLocationChanged,
@@ -1036,6 +1108,8 @@ class HomePage extends StatefulWidget {
   });
   final List<EventItem> events;
   final int? totalCount;
+  final ActivitySort sort;
+  final ValueChanged<ActivitySort>? onSortChanged;
   final VoidCallback? onOpenNotifications;
   final ValueChanged<EventItem> onOpen;
   final VoidCallback onRetry;
@@ -1050,6 +1124,7 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  bool _mine = false;
   final LocationService _locationService = LocationService();
   final TextEditingController _searchController = TextEditingController();
   final Set<String> _selectedFilters = {};
@@ -1108,10 +1183,15 @@ class _HomePageState extends State<HomePage> {
     }).toList();
     final ranked = events.indexed.toList()
       ..sort((a, b) {
+        if (widget.sort == ActivitySort.newest) {
+          return compareNewest(a.$2, b.$2, fallback: a.$1.compareTo(b.$1));
+        }
         final distance = (a.$2.distanceMeters ?? double.infinity).compareTo(
           b.$2.distanceMeters ?? double.infinity,
         );
-        if (distance != 0) return distance;
+        if (widget.sort == ActivitySort.nearby && distance != 0) {
+          return distance;
+        }
         final start = (a.$2.startsAt?.millisecondsSinceEpoch ?? double.infinity)
             .compareTo(
               b.$2.startsAt?.millisecondsSinceEpoch ?? double.infinity,
@@ -1316,6 +1396,15 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final events = _visibleEvents;
+    final token = AuthScope.of(context).token;
+    if (_mine && token != null) {
+      return Column(
+        children: [
+          PagePadding(child: _homeTabs()),
+          Expanded(child: MyActivitiesPage(token: token, embedded: true)),
+        ],
+      );
+    }
     final list = CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -1464,6 +1553,13 @@ class _HomePageState extends State<HomePage> {
                         )
                         .toList(),
                   ),
+                  if (token != null) _homeTabs(),
+                  if (widget.onSortChanged case final onSortChanged?)
+                    ActivitySortPicker(
+                      value: widget.sort,
+                      onChanged: onSortChanged,
+                      allowNearby: true,
+                    ),
                   const SizedBox(height: 22),
                   SectionTitle(
                     title:
@@ -1538,6 +1634,22 @@ class _HomePageState extends State<HomePage> {
         ? list
         : RefreshIndicator(onRefresh: widget.onRefresh!, child: list);
   }
+
+  Widget _homeTabs() => Wrap(
+    spacing: 8,
+    children: [
+      ChoiceChip(
+        label: Text(context.tr('nearbyMoments')),
+        selected: !_mine,
+        onSelected: (_) => setState(() => _mine = false),
+      ),
+      ChoiceChip(
+        label: Text(context.tr('myEvents')),
+        selected: _mine,
+        onSelected: (_) => setState(() => _mine = true),
+      ),
+    ],
+  );
 }
 
 class _WebEventCard extends StatelessWidget {
@@ -1551,7 +1663,7 @@ class _WebEventCard extends StatelessWidget {
     final time = event.startsAt == null
         ? context.tr('activityTimeUnknown')
         : activityTime(context, event.startsAt!);
-    final cover = event.coverUrl;
+    final cover = event.approvedHomeCover;
     final theme = Theme.of(context);
     return Material(
       color: theme.colorScheme.surface,
@@ -2061,7 +2173,13 @@ class EventCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(height: 145, child: _ActivityCategoryCover(event: event)),
+          SizedBox(
+            height: 145,
+            child: _ActivityCategoryCover(
+              event: event,
+              coverUrl: event.approvedHomeCover,
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.all(15),
             child: Column(
@@ -2233,6 +2351,7 @@ class DiscoverPage extends StatefulWidget {
 }
 
 class _DiscoverPageState extends State<DiscoverPage> {
+  ActivitySort _sort = ActivitySort.soonest;
   bool _following = false;
   String? _city;
   String? _district;
@@ -2257,6 +2376,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
   void initState() {
     super.initState();
     _loadBrowseCatalogs();
+    if (widget.loadRegions) _loadRegional();
   }
 
   @override
@@ -2264,7 +2384,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
     super.didUpdateWidget(oldWidget);
     if (widget.loadRegions && !oldWidget.loadRegions) {
       _loadBrowseCatalogs();
-      if (_following) _loadRegional();
+      if (_usesRegionalFeed) _loadRegional();
     }
   }
 
@@ -2304,6 +2424,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
   String? get _categoryId => _minorCategory ?? _majorCategory;
 
   bool get _usesRegionalFeed =>
+      widget.loadRegions ||
       _following ||
       ((_city != null || _categoryId != null) && widget.regionalLoader != null);
 
@@ -2315,11 +2436,12 @@ class _DiscoverPageState extends State<DiscoverPage> {
       _regionalFailed = false;
     });
     try {
-      final page = _following || _categoryId != null
+      final page = widget.loadRegions || _following || _categoryId != null
           ? await EventService.list(
               city: _city,
               district: _ward ?? _district,
               categoryId: _categoryId,
+              startingSoon: _sort == ActivitySort.soonest,
               cursor: append ? _regionalCursor : null,
               followingToken: _following ? AuthScope.of(context).token : null,
             )
@@ -2475,6 +2597,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
               .toLowerCase()
               .contains(query);
         }).toList()..sort((a, b) {
+          if (_sort == ActivitySort.newest) return compareNewest(a, b);
           final first = a.startsAt;
           final second = b.startsAt;
           if (first == null) return second == null ? 0 : 1;
@@ -2504,7 +2627,21 @@ class _DiscoverPageState extends State<DiscoverPage> {
               const _CommunityMenu(),
             ],
           ),
-          if (widget.enableFollowing && AuthScope.of(context).token != null) ...[
+          ActivitySortPicker(
+            value: _sort,
+            onChanged: (value) {
+              if (_sort == value) return;
+              setState(() {
+                _sort = value;
+                _regionalEvents = [];
+                _regionalCursor = null;
+                _regionalHasMore = false;
+              });
+              _loadRegional();
+            },
+          ),
+          if (widget.enableFollowing &&
+              AuthScope.of(context).token != null) ...[
             const SizedBox(height: 10),
             Wrap(
               spacing: 8,
@@ -2612,7 +2749,9 @@ class _DiscoverPageState extends State<DiscoverPage> {
             )
           else if (visible.isEmpty) ...[
             Text(
-              context.tr(_following ? 'memberFollowFeedEmpty' : 'discoverEmpty'),
+              context.tr(
+                _following ? 'memberFollowFeedEmpty' : 'discoverEmpty',
+              ),
             ),
             if (_following)
               Align(
@@ -4583,10 +4722,6 @@ class _CreateEventPageState extends State<CreateEventPage> {
   bool _otherSelected = false;
   int _capacity = 6;
   bool _approval = true;
-  String _repeatFrequency = "";
-  int _repeatCount = 2;
-  String _repeatEndMode = "count";
-  DateTime? _repeatUntil;
   bool _beginnerFriendly = false;
   bool _publishing = false;
   Uint8List? _coverBytes;
@@ -5276,28 +5411,6 @@ class _CreateEventPageState extends State<CreateEventPage> {
     ],
   );
 
-  Future<void> _pickRepeatUntil() async {
-    final first = DateUtils.dateOnly(_startsAt ?? DateTime.now());
-    final monthEnd = DateTime(first.year, first.month + 7, 0);
-    final last = DateTime(
-      first.year,
-      first.month + 6,
-      math.min(first.day, monthEnd.day),
-    );
-    final previous = _repeatUntil;
-    final initial =
-        previous != null && !previous.isBefore(first) && !previous.isAfter(last)
-        ? previous
-        : first;
-    final selected = await showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: first,
-      lastDate: last,
-    );
-    if (selected != null && mounted) setState(() => _repeatUntil = selected);
-  }
-
   Future<void> _pickDateTime({required bool isStart}) async {
     final now = DateTime.now();
     final current = isStart
@@ -5448,81 +5561,6 @@ class _CreateEventPageState extends State<CreateEventPage> {
         ],
       ),
       const SizedBox(height: 20),
-      DropdownButtonFormField<String>(
-        initialValue: _repeatFrequency,
-        decoration: InputDecoration(
-          labelText: context.tr('recurringFrequency'),
-        ),
-        items: [
-          DropdownMenuItem(value: '', child: Text(context.tr('recurringNone'))),
-          DropdownMenuItem(
-            value: 'weekly',
-            child: Text(context.tr('recurringWeekly')),
-          ),
-          DropdownMenuItem(
-            value: 'monthly',
-            child: Text(context.tr('recurringMonthly')),
-          ),
-        ],
-        onChanged: (value) => setState(() {
-          _repeatFrequency = value ?? '';
-          if (_repeatFrequency == 'monthly' && _repeatCount > 7)
-            _repeatCount = 7;
-        }),
-      ),
-      if (_repeatFrequency.isNotEmpty) ...[
-        const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
-          initialValue: _repeatEndMode,
-          decoration: InputDecoration(
-            labelText: context.tr('recurringEndMode'),
-          ),
-          items: [
-            DropdownMenuItem(
-              value: 'count',
-              child: Text(context.tr('recurringEndCount')),
-            ),
-            DropdownMenuItem(
-              value: 'until',
-              child: Text(context.tr('recurringEndDate')),
-            ),
-          ],
-          onChanged: (value) =>
-              setState(() => _repeatEndMode = value ?? 'count'),
-        ),
-        const SizedBox(height: 12),
-        if (_repeatEndMode == 'count')
-          DropdownButtonFormField<int>(
-            key: ValueKey(_repeatFrequency),
-            initialValue: _repeatCount,
-            decoration: InputDecoration(
-              labelText: context.tr('recurringCount'),
-            ),
-            items: [
-              for (
-                var count = 2;
-                count <= (_repeatFrequency == 'monthly' ? 7 : 12);
-                count++
-              )
-                DropdownMenuItem(value: count, child: Text('$count')),
-            ],
-            onChanged: (value) => setState(() => _repeatCount = value ?? 2),
-          ),
-        if (_repeatEndMode == 'until')
-          OutlinedButton.icon(
-            onPressed: _pickRepeatUntil,
-            icon: const Icon(Icons.calendar_month),
-            label: Text(
-              _repeatUntil == null
-                  ? context.tr('recurringSelectDate')
-                  : '${_repeatUntil!.year}-${_repeatUntil!.month}-${_repeatUntil!.day}',
-            ),
-          ),
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Text(context.tr('recurringHelp')),
-        ),
-      ],
       const FieldLabel('人数上限'),
       Card(
         child: Padding(
@@ -5643,14 +5681,6 @@ class _CreateEventPageState extends State<CreateEventPage> {
     };
     final int? priceMax = _costChoice == 'above' ? null : priceMin;
     final int? priceAmount = priceMax == priceMin ? priceMin : null;
-    if (_repeatFrequency.isNotEmpty &&
-        _repeatEndMode == 'until' &&
-        _repeatUntil == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.tr('recurringSelectDate'))),
-      );
-      return;
-    }
     setState(() => _publishing = true);
     String? uploadedCoverId;
     String? createdEventId;
@@ -5685,18 +5715,6 @@ class _CreateEventPageState extends State<CreateEventPage> {
         minAge: _minAge,
         maxAge: _maxAge,
         approvalRequired: _approval,
-        repeatFrequency: _repeatFrequency.isEmpty ? null : _repeatFrequency,
-        repeatCount: _repeatFrequency.isEmpty || _repeatEndMode == 'until'
-            ? null
-            : _repeatCount,
-        repeatUntil: _repeatFrequency.isNotEmpty && _repeatEndMode == 'until'
-            ? DateTime.utc(
-                _repeatUntil!.year,
-                _repeatUntil!.month,
-                _repeatUntil!.day,
-                15,
-              ).subtract(const Duration(microseconds: 1))
-            : null,
         beginnerFriendly: _beginnerFriendly,
         meetingPoint: _meetingPoint.text,
       );
@@ -5777,10 +5795,6 @@ class _CreateEventPageState extends State<CreateEventPage> {
       _costChoice = 'free';
       _minAge = null;
       _maxAge = null;
-      _repeatFrequency = '';
-      _repeatCount = 2;
-      _repeatEndMode = 'count';
-      _repeatUntil = null;
       _selectionEdited = false;
     });
   }
@@ -6194,13 +6208,31 @@ class _MessagesPageState extends State<MessagesPage> {
                   ? (wide
                         ? Center(child: Text(context.tr('pickConversation')))
                         : const SizedBox.shrink())
-                  : ChatPage(
-                      key: ValueKey(conversation.id),
-                      conversation: conversation,
-                      embedded: true,
-                      active: widget.active,
-                      onBack: wide ? null : () => _selectConversation(null),
-                      onRead: () => _load(showProgress: false),
+                  : Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        ChatPage(
+                          key: ValueKey(conversation.id),
+                          conversation: conversation,
+                          embedded: true,
+                          active: widget.active,
+                          onBack: wide ? null : () => _selectConversation(null),
+                          onRead: () => _load(showProgress: false),
+                        ),
+                        if (!kIsWeb &&
+                            widget.active &&
+                            !wide &&
+                            Theme.of(context).platform == TargetPlatform.iOS)
+                          Positioned(
+                            left: 0,
+                            top: 0,
+                            bottom: 0,
+                            width: 20,
+                            child: ChatEdgeBack(
+                              onBack: () => _selectConversation(null),
+                            ),
+                          ),
+                      ],
                     ),
             ),
           ],
@@ -7003,9 +7035,10 @@ class _ChatPageState extends State<ChatPage> {
               ? Center(child: Text(context.tr('emptyChat')))
               : ListView.builder(
                   padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
+                  reverse: true,
                   itemCount: _messages.length + (_hasMore ? 1 : 0),
                   itemBuilder: (_, index) {
-                    if (_hasMore && index == 0) {
+                    if (index == _messages.length) {
                       return Center(
                         child: TextButton.icon(
                           onPressed: _loadingOlder ? null : _loadOlder,
@@ -7021,7 +7054,7 @@ class _ChatPageState extends State<ChatPage> {
                         ),
                       );
                     }
-                    final messageIndex = index - (_hasMore ? 1 : 0);
+                    final messageIndex = _messages.length - index - 1;
                     final message = _messages[messageIndex];
                     if (message.messageType == 'event_cancelled') {
                       return EventCancellationNotice(reason: message.body);
@@ -7237,7 +7270,10 @@ class _ChatPageState extends State<ChatPage> {
                         hintText: context.tr('sendMessage'),
                         isDense: true,
                       ),
-                      onSubmitted: (_) => _send(),
+                      keyboardType: TextInputType.multiline,
+                      textInputAction: TextInputAction.newline,
+                      minLines: 1,
+                      maxLines: 5,
                     ),
                   ),
                   IconButton.filled(
@@ -8592,9 +8628,11 @@ class MyActivitiesPage extends StatefulWidget {
   const MyActivitiesPage({
     required this.token,
     this.selectSource = false,
+    this.embedded = false,
     super.key,
   });
   final bool selectSource;
+  final bool embedded;
   final String token;
 
   @override
@@ -8639,6 +8677,7 @@ class _MyActivitiesPageState extends State<MyActivitiesPage>
             ? 'all'
             : ['upcoming', 'feedback', 'history'][_currentTab],
         owned: widget.selectSource ? true : null,
+        confirmedOnly: widget.embedded,
       );
       if (!mounted || generation != _generation) return;
       setState(() {
@@ -8684,6 +8723,7 @@ class _MyActivitiesPageState extends State<MyActivitiesPage>
 
   Widget _buildPage(BuildContext context) => Scaffold(
     appBar: AppBar(
+      automaticallyImplyLeading: !widget.embedded,
       title: Text(
         widget.selectSource
             ? context.tr('createFromPrevious')
@@ -8703,7 +8743,7 @@ class _MyActivitiesPageState extends State<MyActivitiesPage>
               ),
             ),
           ),
-        const _HomeAction(),
+        if (!widget.embedded) const _HomeAction(),
       ],
       bottom: widget.selectSource
           ? null

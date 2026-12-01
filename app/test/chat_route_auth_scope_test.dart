@@ -6,10 +6,110 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zaihandazi/auth.dart';
+import 'package:zaihandazi/chat_edge_back.dart';
 import 'package:zaihandazi/main.dart';
 import 'package:zaihandazi/social_service.dart';
 
 void main() {
+  testWidgets('inbox chat goes back on a deliberate rightward edge swipe', (
+    tester,
+  ) async {
+    var backCount = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Stack(
+          children: [
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: 20,
+              child: ChatEdgeBack(onBack: () => backCount++),
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.dragFrom(const Offset(80, 100), const Offset(180, 0));
+    await tester.dragFrom(const Offset(10, 100), const Offset(0, 180));
+    expect(backCount, 0);
+    await tester.dragFrom(const Offset(10, 100), const Offset(180, 0));
+    expect(backCount, 1);
+  });
+
+  testWidgets(
+    'chat starts at the newest retained message and Return adds a line',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final auth = AuthController()
+        ..token = 'test-token'
+        ..user = const AuthUser(
+          id: 'viewer',
+          nickname: 'Viewer',
+          email: 'viewer@example.com',
+        );
+      final client = MockClient((request) async {
+        if (request.url.path.endsWith('/read')) {
+          return http.Response('{"data":{}}', 200);
+        }
+        expect(request.method, 'GET');
+        expect(request.url.queryParameters.containsKey('recentDays'), isFalse);
+        final olderThanWeek = DateTime.now()
+            .toUtc()
+            .subtract(const Duration(days: 8))
+            .toIso8601String();
+        return http.Response(
+          jsonEncode({
+            'data': {
+              'items': [
+                for (var i = 0; i < 50; i++)
+                  {
+                    'id': 'message-$i',
+                    'body': 'Line $i',
+                    'sender_user_id': 'viewer',
+                    'created_at': olderThanWeek,
+                  },
+              ],
+              'hasMore': false,
+            },
+          }),
+          200,
+        );
+      });
+      await http.runWithClient(() async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: AuthScope(
+              controller: auth,
+              child: const ChatPage(
+                conversation: ConversationItem(
+                  id: 'conversation-1',
+                  type: 'direct',
+                  title: 'Chat',
+                  unreadCount: 0,
+                  memberCount: 2,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Line 0').hitTestable(), findsOneWidget);
+        expect(find.text('Line 49').hitTestable(), findsNothing);
+        final composer = find.byType(TextField);
+        expect(
+          tester.widget<TextField>(composer).textInputAction,
+          TextInputAction.newline,
+        );
+        await tester.enterText(composer, 'First\nSecond');
+        expect(
+          tester.widget<TextField>(composer).controller?.text,
+          'First\nSecond',
+        );
+      }, () => client);
+    },
+  );
+
   testWidgets('only messages over five lines can expand and collapse', (
     tester,
   ) async {

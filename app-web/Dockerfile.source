@@ -6,6 +6,7 @@ COPY admin/src/assets/fonts/*.woff2 /usr/share/nginx/html/assets/fonts/
 COPY admin/public/licenses/fonts/ /usr/share/nginx/html/licenses/fonts/
 COPY app/assets/fonts/ResourceHanRounded-LICENSE.txt /usr/share/nginx/html/licenses/fonts/
 COPY app/assets/damumu-brand/ /usr/share/nginx/html/assets/damumu-brand/
+COPY app/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png /usr/share/nginx/html/assets/damumu-brand/app-icon.png
 COPY app/assets/activity-covers/*.webp /usr/share/nginx/html/assets/covers/
 COPY app/assets/activity-covers/sub/ /usr/share/nginx/html/assets/covers/sub/
 # Keep the public files readable by Nginx workers regardless of checkout permissions.

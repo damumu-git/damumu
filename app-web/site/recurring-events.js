@@ -4,11 +4,11 @@ export function createRecurringPage({ show, node, button, actionLink, request, s
     return renderContent(false);
   }
   async function renderContent(deferred) {
-    const content = show("定期活动计划", "workspace-page", false, deferred);
-    content.append(node("p", "每场独立报名。确认发布后才会出现在活动列表，暂停计划会停止后续场次提醒。", "meta"));
+    const content = show("管理已有重复活动", "workspace-page", false, deferred);
+    content.append(node("p", "这里管理以前设置为每周或每月重复的活动。你可逐场确认发布，参加者每场单独报名。暂停会停止后续提醒。", "meta"));
     try {
       const plans = await request("/me/recurring-events", { auth: true });
-      if (!plans.length) content.append(node("p", "暂无定期活动计划。可在发布活动时选择每周或每月。", "meta"));
+      if (!plans.length) content.append(node("p", "暂无已有的重复活动。", "meta"));
       for (const plan of plans) {
         const section = node("section", null, "activity-section recurring-plan");
         section.append(node("h2", plan.title), node("p",

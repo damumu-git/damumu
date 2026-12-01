@@ -5,37 +5,66 @@ namespace Muda.Api.Endpoints;
 
 public static class AdminEndpoints
 {
+    internal static (DateTime? From, DateTime? To) KoreaDateRange(DateOnly? dateFrom, DateOnly? dateTo)
+    {
+        if (dateFrom > dateTo || dateFrom is { Year: < 1900 } || dateTo is { Year: >= 9999 })
+            throw new ApiException(400, "invalid_date_range", "请输入有效的日期区间");
+        static DateTime KoreaMidnight(DateOnly day) =>
+            new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(9)).UtcDateTime;
+        return (dateFrom is { } first ? KoreaMidnight(first) : null,
+            dateTo is { } last ? KoreaMidnight(last.AddDays(1)) : null);
+    }
+
+    internal static string SortDirection(string? direction) => direction == "asc" ? "ASC" : "DESC";
+
     public static RouteGroupBuilder MapAdminEndpoints(this RouteGroupBuilder api)
     {
         var admin = api.MapGroup("/admin").RequireAdmin();
 
         admin.MapGet("/event-log", async (HttpContext context, Db db, string? level, string? traceId,
-            bool? authOnly, int? days, DateTimeOffset? before, long? beforeId, CancellationToken ct) =>
+            bool? authOnly, int? days, DateTimeOffset? before, long? beforeId, string? sort, string? direction,
+            int? offset, DateOnly? dateFrom, DateOnly? dateTo, string? q, CancellationToken ct) =>
         {
-            if (level is not (null or "warning" or "error") || traceId?.Length > 80 ||
+            if (level is not (null or "warning" or "error") || traceId?.Length > 80 || q?.Length > 100 ||
                 before.HasValue != beforeId.HasValue || beforeId is <= 0)
                 throw new ApiException(400, "event_log_filter_invalid", "日志筛选条件无效");
             context.Response.Headers.CacheControl = "no-store";
             const int pageSize = 50;
-            var since = DateTime.UtcNow.Date.AddDays(1 - Math.Clamp(days ?? 7, 1, 93));
+            var since = DateTime.UtcNow.Date.AddDays(1 - (dateFrom.HasValue || dateTo.HasValue
+                ? 93 : Math.Clamp(days ?? 7, 1, 93)));
+            var (from, to) = KoreaDateRange(dateFrom, dateTo);
+            var skip = Math.Max(offset ?? 0, 0);
+            var order = sort switch
+            {
+                "level" => "level",
+                "route" => "source",
+                "code" => "code",
+                "trace" => "trace_id",
+                _ => "occurred_at"
+            };
+            var directionSql = SortDirection(direction);
             var rows = await db.QueryAsync(
-                """
+                $"""
                 SELECT occurred_at, id::text AS id, level, source, code, trace_id,
                        http_method, route, status_code, exception_type, fault_site, sql_state
                 FROM public.event_log
                 WHERE occurred_at >= @since
+                  AND (@from IS NULL OR occurred_at>=@from)
+                  AND (@to IS NULL OR occurred_at<@to)
                   AND (@level IS NULL OR level = @level)
                   AND (@traceId IS NULL OR trace_id = @traceId)
+                  AND (@q IS NULL OR concat_ws(' ', source, route, code, trace_id, http_method)
+                       ILIKE '%'||@q||'%')
                   AND (NOT @authOnly OR route LIKE '/api/v1/auth/%')
                   AND (@before IS NULL OR (occurred_at, id) < (@before, @beforeId))
-                ORDER BY occurred_at DESC, event_log.id DESC
-                LIMIT @take
-                """, new { since, level, traceId, authOnly = authOnly == true,
-                    before = before?.UtcDateTime, beforeId, take = pageSize + 1 }, ct);
+                ORDER BY {order} {directionSql} NULLS LAST, event_log.id DESC
+                LIMIT @take OFFSET @skip
+                """, new { since, level, traceId, q, authOnly = authOnly == true,
+                    before = before?.UtcDateTime, beforeId, from, to, skip, take = pageSize + 1 }, ct);
             if (rows.Count <= pageSize) return ApiSupport.Ok(rows, new { next = (object?)null });
             rows.RemoveAt(pageSize);
             var last = rows[^1];
-            return ApiSupport.Ok(rows, new { next = new { before = last["occurred_at"], beforeId = last["id"] } });
+            return ApiSupport.Ok(rows, new { next = sort is null ? (object)new { before = last["occurred_at"], beforeId = last["id"] } : new { offset = skip + pageSize } });
         });
 
         admin.MapGet("/dashboard", async (Db db, CancellationToken ct) =>
@@ -93,12 +122,25 @@ public static class AdminEndpoints
         });
 
         admin.MapGet("/users", async (
-            Db db, string? q, string? status, string? role, int? limit, int? offset, CancellationToken ct) =>
+            Db db, string? q, string? status, string? role, int? limit, int? offset, string? sort, string? direction,
+            DateOnly? dateFrom, DateOnly? dateTo, CancellationToken ct) =>
         {
             var take = Math.Clamp(limit ?? 30, 1, 100);
             var skip = Math.Max(offset ?? 0, 0);
+            var (from, to) = KoreaDateRange(dateFrom, dateTo);
+            var order = sort switch
+            {
+                "name" => "p.nickname",
+                "region" => "COALESCE(p.home_region_code,p.district_code,p.city_code)",
+                "trust" => "trust_score",
+                "attendance" => "attended_count",
+                "reports" => "report_count",
+                "status" => "u.status",
+                _ => "u.created_at"
+            };
+            var directionSql = SortDirection(direction);
             var rows = await db.QueryAsync(
-                """
+                $"""
                 SELECT u.id, u.status, u.role, u.locale, u.last_login_at, u.created_at,
                        p.nickname, p.avatar_url, p.city_code, p.district_code,
                        COALESCE(sa.image_url, CASE
@@ -114,21 +156,43 @@ public static class AdminEndpoints
                 LEFT JOIN system_avatar sa ON p.avatar_url='system:'||sa.id::text
                 LEFT JOIN trust_snapshot ts ON ts.user_id=u.id
                 WHERE u.deleted_at IS NULL
-                  AND (@q IS NULL OR p.nickname ILIKE '%'||@q||'%' OR u.id::text ILIKE @q||'%')
+                  AND (@q IS NULL OR p.nickname ILIKE '%'||@q||'%' OR u.id::text ILIKE '%'||@q||'%' OR EXISTS (
+                       SELECT 1 FROM administrative_region qr
+                       LEFT JOIN administrative_region region_parent ON region_parent.code=qr.parent_code
+                       LEFT JOIN administrative_region region_province ON region_province.code=region_parent.parent_code
+                       WHERE qr.code IN (p.city_code,p.district_code,p.home_region_code)
+                         AND concat_ws(' ', qr.code, qr.name_zh_cn, qr.name_ko_kr, qr.name_en_us,
+                             region_parent.code, region_parent.name_zh_cn, region_parent.name_ko_kr, region_parent.name_en_us,
+                             region_province.code, region_province.name_zh_cn, region_province.name_ko_kr, region_province.name_en_us)
+                             ILIKE '%'||@q||'%'
+                   ))
+                  AND (@from IS NULL OR u.created_at>=@from)
+                  AND (@to IS NULL OR u.created_at<@to)
                   AND (@status IS NULL OR u.status=@status)
                   AND (@role IS NULL OR u.role=@role)
-                ORDER BY u.created_at DESC, u.id DESC
+                ORDER BY {order} {directionSql} NULLS LAST, u.id DESC
                 LIMIT @limit OFFSET @offset
-                """, new { q, status, role, limit = take, offset = skip }, ct);
+                """, new { q, from, to, status, role, limit = take, offset = skip }, ct);
             var total = await db.ScalarAsync<long>(
                 """
                 SELECT count(*)
                 FROM app_user u LEFT JOIN user_profile p ON p.user_id=u.id
                 WHERE u.deleted_at IS NULL
-                  AND (@q IS NULL OR p.nickname ILIKE '%'||@q||'%' OR u.id::text ILIKE @q||'%')
+                  AND (@q IS NULL OR p.nickname ILIKE '%'||@q||'%' OR u.id::text ILIKE '%'||@q||'%' OR EXISTS (
+                       SELECT 1 FROM administrative_region qr
+                       LEFT JOIN administrative_region region_parent ON region_parent.code=qr.parent_code
+                       LEFT JOIN administrative_region region_province ON region_province.code=region_parent.parent_code
+                       WHERE qr.code IN (p.city_code,p.district_code,p.home_region_code)
+                         AND concat_ws(' ', qr.code, qr.name_zh_cn, qr.name_ko_kr, qr.name_en_us,
+                             region_parent.code, region_parent.name_zh_cn, region_parent.name_ko_kr, region_parent.name_en_us,
+                             region_province.code, region_province.name_zh_cn, region_province.name_ko_kr, region_province.name_en_us)
+                             ILIKE '%'||@q||'%'
+                   ))
+                  AND (@from IS NULL OR u.created_at>=@from)
+                  AND (@to IS NULL OR u.created_at<@to)
                   AND (@status IS NULL OR u.status=@status)
                   AND (@role IS NULL OR u.role=@role)
-                """, new { q, status, role }, ct);
+                """, new { q, from, to, status, role }, ct);
             return ApiSupport.Ok(rows, new { total, limit = take, offset = skip });
         });
 
@@ -192,12 +256,25 @@ public static class AdminEndpoints
         });
 
         admin.MapGet("/events", async (
-            Db db, string? q, string? status, string? city, string? coverReview, int? limit, int? offset, CancellationToken ct) =>
+            Db db, string? q, string? status, string? city, string? coverReview, int? limit, int? offset, string? sort, string? direction,
+            DateOnly? dateFrom, DateOnly? dateTo, CancellationToken ct) =>
         {
             var take = Math.Clamp(limit ?? 30, 1, 100);
             var skip = Math.Max(offset ?? 0, 0);
+            var (from, to) = KoreaDateRange(dateFrom, dateTo);
+            var order = sort switch
+            {
+                "title" => "e.title",
+                "organizer" => "up.nickname",
+                "starts" => "s.starts_at",
+                "attendance" => "e.approved_count",
+                "reports" => "report_count",
+                "status" => "e.status",
+                _ => "e.created_at"
+            };
+            var directionSql = SortDirection(direction);
             var rows = await db.QueryAsync(
-                """
+                $"""
                 SELECT e.id, e.title, e.status, e.visibility, e.city_code, e.district_code,
                        e.capacity, e.approved_count, e.waitlist_count,
                        e.min_age, e.max_age, e.price_min, e.price_max, e.price_amount,
@@ -216,22 +293,58 @@ public static class AdminEndpoints
                     WHERE event_id=e.id ORDER BY starts_at LIMIT 1
                 ) s ON true
                 WHERE e.deleted_at IS NULL
-                  AND (@q IS NULL OR e.title ILIKE '%'||@q||'%')
+                  AND (@q IS NULL OR e.title ILIKE '%'||@q||'%' OR e.id::text ILIKE '%'||@q||'%'
+                       OR up.nickname ILIKE '%'||@q||'%' OR e.organizer_user_id::text ILIKE '%'||@q||'%'
+                       OR p.name ILIKE '%'||@q||'%' OR EXISTS (
+                       SELECT 1 FROM administrative_region qr
+                       LEFT JOIN administrative_region region_parent ON region_parent.code=qr.parent_code
+                       LEFT JOIN administrative_region region_province ON region_province.code=region_parent.parent_code
+                       WHERE qr.code IN (e.city_code,e.district_code)
+                         AND concat_ws(' ', qr.code, qr.name_zh_cn, qr.name_ko_kr, qr.name_en_us,
+                             region_parent.code, region_parent.name_zh_cn, region_parent.name_ko_kr, region_parent.name_en_us,
+                             region_province.code, region_province.name_zh_cn, region_province.name_ko_kr, region_province.name_en_us)
+                             ILIKE '%'||@q||'%'
+                   ))
+                  AND ((@from IS NULL AND @to IS NULL) OR EXISTS (
+                      SELECT 1 FROM event_schedule schedule
+                      WHERE schedule.event_id=e.id
+                        AND (@from IS NULL OR schedule.starts_at>=@from)
+                        AND (@to IS NULL OR schedule.starts_at<@to)
+                  ))
                   AND (@status IS NULL OR e.status=@status)
                   AND (@city IS NULL OR e.city_code=@city)
                   AND (@coverReview IS NULL OR (e.cover_media_id IS NOT NULL AND e.cover_review_status=@coverReview))
-                ORDER BY e.created_at DESC, e.id DESC
+                ORDER BY {order} {directionSql} NULLS LAST, e.id DESC
                 LIMIT @limit OFFSET @offset
-                """, new { q, status, city, coverReview, limit = take, offset = skip }, ct);
+                """, new { q, from, to, status, city, coverReview, limit = take, offset = skip }, ct);
             var total = await db.ScalarAsync<long>(
                 """
                 SELECT count(*) FROM event e
+                LEFT JOIN place p ON p.id=e.place_id
+                LEFT JOIN user_profile up ON up.user_id=e.organizer_user_id
                 WHERE e.deleted_at IS NULL
-                  AND (@q IS NULL OR e.title ILIKE '%'||@q||'%')
+                  AND (@q IS NULL OR e.title ILIKE '%'||@q||'%' OR e.id::text ILIKE '%'||@q||'%'
+                       OR up.nickname ILIKE '%'||@q||'%' OR e.organizer_user_id::text ILIKE '%'||@q||'%'
+                       OR p.name ILIKE '%'||@q||'%' OR EXISTS (
+                       SELECT 1 FROM administrative_region qr
+                       LEFT JOIN administrative_region region_parent ON region_parent.code=qr.parent_code
+                       LEFT JOIN administrative_region region_province ON region_province.code=region_parent.parent_code
+                       WHERE qr.code IN (e.city_code,e.district_code)
+                         AND concat_ws(' ', qr.code, qr.name_zh_cn, qr.name_ko_kr, qr.name_en_us,
+                             region_parent.code, region_parent.name_zh_cn, region_parent.name_ko_kr, region_parent.name_en_us,
+                             region_province.code, region_province.name_zh_cn, region_province.name_ko_kr, region_province.name_en_us)
+                             ILIKE '%'||@q||'%'
+                   ))
+                  AND ((@from IS NULL AND @to IS NULL) OR EXISTS (
+                      SELECT 1 FROM event_schedule schedule
+                      WHERE schedule.event_id=e.id
+                        AND (@from IS NULL OR schedule.starts_at>=@from)
+                        AND (@to IS NULL OR schedule.starts_at<@to)
+                  ))
                   AND (@status IS NULL OR e.status=@status)
                   AND (@city IS NULL OR e.city_code=@city)
                   AND (@coverReview IS NULL OR (e.cover_media_id IS NOT NULL AND e.cover_review_status=@coverReview))
-                """, new { q, status, city, coverReview }, ct);
+                """, new { q, from, to, status, city, coverReview }, ct);
             return ApiSupport.Ok(rows, new { total, limit = take, offset = skip });
         });
 
@@ -481,12 +594,24 @@ public static class AdminEndpoints
 
         admin.MapGet("/reports", async (
             Db db, string? status, short? priority, string? targetType,
-            int? limit, int? offset, CancellationToken ct) =>
+            int? limit, int? offset, string? q, string? sort, string? direction,
+            DateOnly? dateFrom, DateOnly? dateTo, CancellationToken ct) =>
         {
             var take = Math.Clamp(limit ?? 30, 1, 100);
             var skip = Math.Max(offset ?? 0, 0);
+            var (from, to) = KoreaDateRange(dateFrom, dateTo);
+            var sortColumn = sort switch
+            {
+                "priority" => "r.priority",
+                "date" => "r.created_at",
+                "reporter" => "reporter.nickname",
+                "target" => "target_summary",
+                _ => null
+            };
+            var order = sortColumn is null ? "r.priority, r.created_at, r.id"
+                : $"{sortColumn} {SortDirection(direction)} NULLS LAST, r.id DESC";
             var rows = await db.QueryAsync(
-                """
+                $"""
                 SELECT r.id, r.target_type, r.target_id, r.category_code, r.description,
                        r.priority, r.status, r.assigned_to_user_id, r.resolution_code,
                        r.resolved_at, r.created_at, r.row_version,
@@ -502,18 +627,29 @@ public static class AdminEndpoints
                 LEFT JOIN event e ON r.target_type IN ('event','activity') AND e.id=r.target_id
                 LEFT JOIN message m ON r.target_type='message' AND m.id=r.target_id
                 WHERE (@status IS NULL OR r.status=@status)
+                  AND (@q IS NULL OR concat_ws(' ', r.category_code, r.description, reporter.nickname, reported.nickname,
+                       e.title, r.target_id::text) ILIKE '%'||@q||'%')
+                  AND (@from IS NULL OR r.created_at>=@from)
+                  AND (@to IS NULL OR r.created_at<@to)
                   AND (@priority IS NULL OR r.priority=@priority)
                   AND (@targetType IS NULL OR r.target_type=@targetType)
-                ORDER BY r.priority, r.created_at, r.id
+                ORDER BY {order}
                 LIMIT @limit OFFSET @offset
-                """, new { status, priority, targetType, limit = take, offset = skip }, ct);
+                """, new { q, from, to, status, priority, targetType, limit = take, offset = skip }, ct);
             var total = await db.ScalarAsync<long>(
                 """
-                SELECT count(*) FROM report
-                WHERE (@status IS NULL OR status=@status)
+                SELECT count(*) FROM report r
+                LEFT JOIN user_profile reporter ON reporter.user_id=r.reporter_user_id
+                LEFT JOIN user_profile reported ON reported.user_id=r.reported_user_id
+                LEFT JOIN event e ON r.target_type IN ('event','activity') AND e.id=r.target_id
+                WHERE (@status IS NULL OR r.status=@status)
+                  AND (@q IS NULL OR concat_ws(' ', r.category_code, r.description, reporter.nickname, reported.nickname,
+                       e.title, r.target_id::text) ILIKE '%'||@q||'%')
+                  AND (@from IS NULL OR r.created_at>=@from)
+                  AND (@to IS NULL OR r.created_at<@to)
                   AND (@priority IS NULL OR priority=@priority)
                   AND (@targetType IS NULL OR target_type=@targetType)
-                """, new { status, priority, targetType }, ct);
+                """, new { q, from, to, status, priority, targetType }, ct);
             return ApiSupport.Ok(rows, new { total, limit = take, offset = skip });
         });
 
@@ -949,7 +1085,8 @@ public static class AdminEndpoints
             HttpContext context, Db db, string? q, string? conversationType,
             string? messageType, string? status, bool? reportedOnly, Guid? eventId,
             Guid? conversationId, int? days,
-            DateTimeOffset? before, Guid? beforeId, CancellationToken ct) =>
+            DateTimeOffset? before, Guid? beforeId, string? sort, string? direction,
+            int? offset, DateOnly? dateFrom, DateOnly? dateTo, CancellationToken ct) =>
         {
             q = string.IsNullOrWhiteSpace(q) ? null : q.Trim();
             if (q?.Length > 100 || conversationType is not (null or "event" or "direct") ||
@@ -959,9 +1096,22 @@ public static class AdminEndpoints
                 throw new ApiException(400, "message_filter_invalid", "消息筛选条件无效");
             context.Response.Headers.CacheControl = "no-store";
             const int pageSize = 50;
-            var since = DateTime.UtcNow.AddDays(-Math.Clamp(days ?? 30, 1, 93));
+            var since = DateTime.UtcNow.AddDays(-(dateFrom.HasValue || dateTo.HasValue
+                ? 93 : Math.Clamp(days ?? 30, 1, 93)));
+            var (from, to) = KoreaDateRange(dateFrom, dateTo);
+            var skip = Math.Max(offset ?? 0, 0);
+            var order = sort switch
+            {
+                "sender" => "sender.nickname",
+                "conversation" => "COALESCE(e.title,c.title)",
+                "body" => "body_preview",
+                "reports" => "report_count",
+                "status" => "CASE WHEN m.deleted_at IS NOT NULL THEN 2 WHEN m.recalled_at IS NOT NULL THEN 1 ELSE 0 END",
+                _ => "m.created_at"
+            };
+            var directionSql = SortDirection(direction);
             var rows = await db.QueryAsync(
-                """
+                $"""
                 SELECT m.id, m.conversation_id, m.sender_user_id, m.message_type,
                        left(COALESCE(m.body,''), 240) AS body_preview,
                        m.edited_at, m.recalled_at, m.deleted_at, m.created_at,
@@ -975,6 +1125,8 @@ public static class AdminEndpoints
                 LEFT JOIN event e ON e.id=c.event_id
                 LEFT JOIN user_profile sender ON sender.user_id=m.sender_user_id
                 WHERE m.created_at>=@since
+                  AND (@from IS NULL OR m.created_at>=@from)
+                  AND (@to IS NULL OR m.created_at<@to)
                   AND (@eventId IS NULL OR c.event_id=@eventId)
                   AND (@conversationId IS NULL OR m.conversation_id=@conversationId)
                   AND (@conversationType IS NULL OR c.conversation_type=@conversationType)
@@ -988,22 +1140,26 @@ public static class AdminEndpoints
                   AND (@q IS NULL OR m.body ILIKE '%'||@q||'%'
                        OR sender.nickname ILIKE '%'||@q||'%'
                        OR e.title ILIKE '%'||@q||'%'
-                       OR m.id::text=@q OR m.conversation_id::text=@q)
+                       OR c.title ILIKE '%'||@q||'%' OR m.sender_user_id::text ILIKE '%'||@q||'%'
+                       OR m.id::text ILIKE '%'||@q||'%' OR m.conversation_id::text ILIKE '%'||@q||'%'
+                       OR EXISTS (SELECT 1 FROM administrative_region r
+                           WHERE r.code IN (e.city_code,e.district_code,sender.city_code,sender.district_code,sender.home_region_code)
+                             AND concat_ws(' ',r.name_zh_cn,r.name_ko_kr,r.name_en_us,r.code) ILIKE '%'||@q||'%'))
                   AND (@before IS NULL OR (m.created_at,m.id)<(@before,@beforeId))
-                ORDER BY m.created_at DESC,m.id DESC
-                LIMIT @take
+                ORDER BY {order} {directionSql} NULLS LAST, m.id DESC
+                LIMIT @take OFFSET @skip
                 """, new
                 {
                     since, q, eventId, conversationId, conversationType, messageType, status,
                     reportedOnly = reportedOnly == true,
-                    before = before?.UtcDateTime, beforeId, take = pageSize + 1
+                    before = before?.UtcDateTime, beforeId, from, to, skip, take = pageSize + 1
                 }, ct);
             object? next = null;
             if (rows.Count > pageSize)
             {
                 rows.RemoveAt(pageSize);
                 var last = rows[^1];
-                next = new { before = last["created_at"], beforeId = last["id"] };
+                next = sort is null ? (object)new { before = last["created_at"], beforeId = last["id"] } : new { offset = skip + pageSize };
             }
             return ApiSupport.Ok(rows, new { next, pageSize });
         });
@@ -1117,12 +1273,24 @@ public static class AdminEndpoints
         });
 
         admin.MapGet("/audit", async (
-            Db db, string? action, string? targetType, int? limit, int? offset, CancellationToken ct) =>
+            Db db, string? action, string? targetType, int? limit, int? offset, string? q, string? sort, string? direction,
+            DateOnly? dateFrom, DateOnly? dateTo, CancellationToken ct) =>
         {
             var take = Math.Clamp(limit ?? 50, 1, 200);
             var skip = Math.Max(offset ?? 0, 0);
+            var (from, to) = KoreaDateRange(dateFrom, dateTo);
+            var sortColumn = sort switch
+            {
+                "date" => "al.created_at",
+                "action" => "al.action",
+                "actor" => "actor_name",
+                "target" => "al.target_type",
+                _ => null
+            };
+            var order = sortColumn is null ? "al.created_at DESC, al.id DESC"
+                : $"{sortColumn} {SortDirection(direction)} NULLS LAST, al.id DESC";
             var rows = await db.QueryAsync(
-                """
+                $"""
                 SELECT al.id, al.actor_user_id, al.actor_role, al.action, al.target_type,
                        al.target_id, al.trace_id, al.metadata, al.created_at,
                        COALESCE(aa.username,up.nickname) AS actor_name
@@ -1130,16 +1298,26 @@ public static class AdminEndpoints
                 LEFT JOIN user_profile up ON up.user_id=al.actor_user_id
                 LEFT JOIN admin_account aa ON aa.id=al.admin_account_id
                 WHERE (@action IS NULL OR al.action=@action)
+                  AND (@q IS NULL OR concat_ws(' ', al.action, al.target_type, al.target_id::text, al.trace_id, aa.username, up.nickname)
+                      ILIKE '%'||@q||'%')
+                  AND (@from IS NULL OR al.created_at>=@from)
+                  AND (@to IS NULL OR al.created_at<@to)
                   AND (@targetType IS NULL OR al.target_type=@targetType)
-                ORDER BY al.created_at DESC, al.id DESC
+                ORDER BY {order}
                 LIMIT @limit OFFSET @offset
-                """, new { action, targetType, limit = take, offset = skip }, ct);
+                """, new { q, from, to, action, targetType, limit = take, offset = skip }, ct);
             var total = await db.ScalarAsync<long>(
                 """
-                SELECT count(*) FROM audit_log
-                WHERE (@action IS NULL OR action=@action)
+                SELECT count(*) FROM audit_log al
+                LEFT JOIN user_profile up ON up.user_id=al.actor_user_id
+                LEFT JOIN admin_account aa ON aa.id=al.admin_account_id
+                WHERE (@action IS NULL OR al.action=@action)
+                  AND (@q IS NULL OR concat_ws(' ', al.action, al.target_type, al.target_id::text, al.trace_id, aa.username, up.nickname)
+                      ILIKE '%'||@q||'%')
+                  AND (@from IS NULL OR al.created_at>=@from)
+                  AND (@to IS NULL OR al.created_at<@to)
                   AND (@targetType IS NULL OR target_type=@targetType)
-                """, new { action, targetType }, ct);
+                """, new { q, from, to, action, targetType }, ct);
             return ApiSupport.Ok(rows, new { total, limit = take, offset = skip });
         });
 

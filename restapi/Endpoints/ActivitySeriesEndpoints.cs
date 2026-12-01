@@ -170,8 +170,11 @@ public static class ActivitySeriesEndpoints
                 """, cancellationToken: ct)));
         admin.MapGet("/proposals", async (Db db, CancellationToken ct) =>
             ApiSupport.Ok(await db.QueryAsync("""
-                SELECT p.id,p.user_id,p.kind,r.name_zh_cn AS region_name,p.body,p.created_at
+                SELECT p.id,p.user_id,p.kind,r.code AS region_code,r.name_zh_cn AS region_name,
+                       r.name_ko_kr AS region_name_ko_kr,r.name_en_us AS region_name_en_us,
+                       profile.nickname,p.body,p.created_at
                 FROM activity_series_proposal p JOIN administrative_region r ON r.code=p.region_code
+                LEFT JOIN user_profile profile ON profile.user_id=p.user_id
                 ORDER BY p.created_at DESC LIMIT 100
                 """, cancellationToken: ct)));
         admin.MapPut("/official-editor", async (OfficialEditor input, Db db, CancellationToken ct) =>

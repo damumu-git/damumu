@@ -63,7 +63,7 @@ public static class ActivityQueries
                        e.min_age, e.max_age,
                        e.price_min, e.price_max, e.price_amount,
                        e.price_currency, e.city_code, e.district_code, e.language_codes,
-                       e.cover_media_id,
+                       e.cover_media_id, e.cover_review_status,
                        {CoverThumbnail},
                        {SeriesActivity},
                        (e.recurrence_id IS NOT NULL) AS is_recurring,
@@ -184,6 +184,16 @@ public static class ActivityQueries
                     (COALESCE(@cursorDistance, 'Infinity'::double precision),
                      COALESCE(@cursorStart, 'infinity'::timestamptz), @cursorActivityId)
                 ORDER BY distance_meters ASC NULLS LAST, starts_at ASC NULLS LAST, id
+                LIMIT @limit
+                """;
+
+    public const string StartingSoon = Matching + """
+
+                SELECT * FROM matching
+                WHERE NOT @hasCursor OR
+                    (COALESCE(starts_at, 'infinity'::timestamptz), id) >
+                    (COALESCE(@cursorStart, 'infinity'::timestamptz), @cursorActivityId)
+                ORDER BY starts_at ASC NULLS LAST, id
                 LIMIT @limit
                 """;
 

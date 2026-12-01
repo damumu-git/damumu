@@ -30,11 +30,13 @@ public static class ActivityEndpoints
             if (followingUserId.HasValue) context.Response.Headers.CacheControl = "private, no-store";
             var take = Math.Clamp(limit ?? 20, 1, 100);
             var position = ActivityCursor.Decode(cursor);
-            var recommended = position?.Recommended ?? (sort == "recommended");
+            var recommended = position?.Recommended ?? (sort is "recommended" or "soonest");
+            var startingSoon = recommended && sort == "soonest";
             var hasGeo = latitude.HasValue && longitude.HasValue;
             var radius = Math.Clamp(radiusMeters ?? 20000, 500, 100000);
             var rows = await db.QueryAsync(
-                recommended ? ActivityQueries.Recommended : ActivityQueries.List,
+                startingSoon ? ActivityQueries.StartingSoon :
+                    recommended ? ActivityQueries.Recommended : ActivityQueries.List,
                 new
                 {
                     city,
@@ -69,7 +71,7 @@ public static class ActivityEndpoints
             await ActivityLocalization.AttachAsync(db, rows, ct);
             var nextCursor = hasMore
                 ? ActivityCursor.Encode((DateTime)rows[^1]["created_at"]!, (Guid)rows[^1]["id"]!, recommended,
-                    recommended ? (double?)rows[^1]["distance_meters"] : null,
+                    recommended && !startingSoon ? (double?)rows[^1]["distance_meters"] : null,
                     recommended ? (DateTime?)rows[^1]["starts_at"] : null)
                 : null;
             return ApiSupport.Ok(new ActivityPage(rows, nextCursor, hasMore, totalCount));

@@ -32,20 +32,37 @@ public static class SuggestionEndpoints
         });
 
         var admin = api.MapGroup("/admin/suggestions").RequireAdmin();
-        admin.MapGet("", async (bool? unanswered, int? limit, int? offset, Db db, CancellationToken ct) =>
+        admin.MapGet("", async (bool? unanswered, int? limit, int? offset, string? q,
+            string? sort, string? direction, DateOnly? dateFrom, DateOnly? dateTo, Db db, CancellationToken ct) =>
         {
             var take = Math.Clamp(limit ?? 25, 1, 100);
             var skip = Math.Max(offset ?? 0, 0);
             var pending = unanswered == true;
-            var rows = await db.QueryAsync(
-                """
-                SELECT s.id,s.user_id,p.nickname,s.body,s.created_at,s.reply,s.replied_at
+            var (from, to) = AdminEndpoints.KoreaDateRange(dateFrom, dateTo);
+            var order = sort switch
+            {
+                "name" => "p.nickname",
+                "body" => "s.body",
+                "reply" => "s.reply",
+                _ => "s.created_at"
+            };
+            var orderDirection = AdminEndpoints.SortDirection(direction);
+            const string matching = """
                 FROM user_suggestion s LEFT JOIN user_profile p ON p.user_id=s.user_id
-                WHERE NOT @pending OR s.reply IS NULL
-                ORDER BY s.created_at DESC, s.id DESC LIMIT @take OFFSET @skip
-                """, new { pending, take, skip }, ct);
+                WHERE (NOT @pending OR s.reply IS NULL)
+                  AND (@q IS NULL OR concat_ws(' ', p.nickname, s.user_id::text, s.body, s.reply)
+                      ILIKE '%'||@q||'%')
+                  AND (@from IS NULL OR s.created_at>=@from)
+                  AND (@to IS NULL OR s.created_at<@to)
+                """;
+            var rows = await db.QueryAsync(
+                $"""
+                SELECT s.id,s.user_id,p.nickname,s.body,s.created_at,s.reply,s.replied_at
+                {matching}
+                ORDER BY {order} {orderDirection} NULLS LAST, s.id DESC LIMIT @take OFFSET @skip
+                """, new { pending, q, from, to, take, skip }, ct);
             var total = await db.ScalarAsync<long>(
-                "SELECT count(*) FROM user_suggestion WHERE NOT @pending OR reply IS NULL", new { pending }, ct);
+                "SELECT count(*) " + matching, new { pending, q, from, to }, ct);
             return ApiSupport.Ok(rows, new { total, limit = take, offset = skip });
         });
         admin.MapPost("/{id:guid}/reply", async (

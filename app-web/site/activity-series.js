@@ -1,4 +1,4 @@
-import { addCommunityHelp } from "/browse-catalogs.js";
+import { addCommunityHelp, regionFields } from "/browse-catalogs.js";
 export function createActivitySeries({ show, node, button, actionLink, request, requireLogin, handleForm, showError, session, cover, card, eventLink, uploadCover, uploadedImage }) {
   const link = (item) => "/series/" + encodeURIComponent(item.slug || item.id);
   const endpoint = (id) => "/events/" + encodeURIComponent(id);
@@ -11,12 +11,27 @@ export function createActivitySeries({ show, node, button, actionLink, request, 
     handleForm(element, content, save);
     return element;
   }
-  async function regionOptions(select, placeholder) {
-    const regions = await request("/regions");
-    select.append(new Option(placeholder, ""));
-    const names = new Map(regions.map((item) => [item.code, item.name_zh_cn]));
-    for (const item of regions)
-      select.append(new Option([names.get(item.parent_code), item.name_zh_cn].filter(Boolean).join(" / "), item.code));
+  function regionPicker(host, catalog, initial, onChange, required = false) {
+    let value = { city: "", district: "", ward: "" };
+    let item = catalog.find((region) => region.code === initial);
+    while (item && item.level >= 1 && item.level <= 3) {
+      value[["city", "district", "ward"][item.level - 1]] = item.code;
+      item = catalog.find((region) => region.code === item.parent_code && region.level === item.level - 1);
+    }
+    function render(focus) {
+      const fields = regionFields(catalog, value, (next) => {
+        const changed = ["city", "district", "ward"].find((key) => value[key] !== next[key]);
+        value = next;
+        onChange(value.ward || value.district || value.city);
+        render(changed);
+      });
+      const city = fields.querySelector('[name="city"]');
+      city.required = required;
+      if (required) city.options[0].textContent = "请选择市／道";
+      host.replaceChildren(fields);
+      if (focus) fields.querySelector(`[name="${focus}"]`)?.focus();
+    }
+    render();
   }
   function cards(content, items) {
     const grid = node("div", null, "series-grid");
@@ -37,19 +52,19 @@ export function createActivitySeries({ show, node, button, actionLink, request, 
     const actions = node("div", null, "section-nav");
     actions.append(actionLink("搭木木周末", "/series/damu-weekend", "button primary"),
       actionLink("创建活动系列", "/series/new"), actionLink("组织者招募与场地合作", "/series/participate"));
-    const label = node("label", "按地区浏览", "series-region");
-    const select = node("select");
-    label.append(select);
-    toolbar.append(actions, label);
+    const picker = node("div", null, "series-region");
+    toolbar.append(actions, node("h2", "按地区浏览"), picker);
+    content.append(node("p", "「搭木木周末」是平台运营的官方活动系列。可以登记方便的周末时段，具体活动开放后再单独报名。「组织者招募与场地合作」用于向运营团队提交带活动或提供场地的申请。", "meta"));
     content.append(toolbar);
     const region = new URLSearchParams(location.search).get("region") || "";
     if (region) actions.append(actionLink("查看地区专题", "/places/" + encodeURIComponent(region)));
     try {
-      const [, rows] = await Promise.all([regionOptions(select, "全部地区"),
+      const [catalog, rows] = await Promise.all([request("/regions"),
         request("/series" + (region ? "?region=" + encodeURIComponent(region) : ""))]);
-      select.value = region;
-      select.dispatchEvent(new Event("change"));
-      select.onchange = () => location.assign("/series" + (select.value ? "?region=" + encodeURIComponent(select.value) : ""));
+      let selected = region;
+      regionPicker(picker, catalog, region, (code) => { selected = code; });
+      toolbar.append(button("查询", () => location.assign("/series" +
+        (selected ? "?region=" + encodeURIComponent(selected) : "")), "button ghost"));
       cards(content, rows);
     } catch (error) { showError(content, error); }
   }
@@ -60,15 +75,22 @@ export function createActivitySeries({ show, node, button, actionLink, request, 
       const kind = proposal
         ? '<label>合作类型<select name="kind"><option value="organizer">成为组织者</option><option value="venue">场地合作</option></select></label>'
         : '<label>活动系列名称<input name="title" required minlength="2" maxlength="100"></label>';
-      const editor = form(content, kind + '<label>地区<select name="regionCode" required></select></label><label>介绍<textarea name="description" required minlength="2" maxlength="1000"></textarea></label>',
+      if (proposal) content.append(node("p", "提交申请后由运营团队查看。组织者可介绍想带的活动，场地方可介绍可提供的空间和时段。", "meta"));
+      const editor = form(content, kind + '<div data-region-picker></div><input type="hidden" name="regionCode"><label>介绍<textarea name="description" required minlength="2" maxlength="1000"></textarea></label>',
         async ({ title, description, regionCode, kind }) => {
+          if (!regionCode) throw new Error("请选择市／道。");
           const item = await request(proposal ? "/series/proposals" : "/series", {
             auth: true, data: proposal ? { kind, regionCode, body: description } : { title, description, regionCode },
           });
           if (proposal) editor.replaceWith(node("p", "申请已提交。", "notice"));
           else location.assign(link(item));
         });
-      try { await regionOptions(editor.elements.regionCode, "请选择地区"); }
+      try {
+        const catalog = await request("/regions");
+        regionPicker(editor.querySelector("[data-region-picker]"), catalog, "", (code) => {
+          editor.elements.regionCode.value = code;
+        }, true);
+      }
       catch (error) { showError(content, error); }
     });
   }

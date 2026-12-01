@@ -447,6 +447,7 @@ class EventService {
     int limit = 20,
     String? cursor,
     bool recommended = false,
+    bool startingSoon = false,
     String? followingToken,
   }) async {
     final query = <String, String>{
@@ -455,7 +456,10 @@ class EventService {
       'categoryId': ?categoryId,
       'from': ?from?.toUtc().toIso8601String(),
       'to': ?to?.toUtc().toIso8601String(),
-      if (recommended) 'sort': 'recommended',
+      if (startingSoon)
+        'sort': 'soonest'
+      else if (recommended)
+        'sort': 'recommended',
       if (followingToken != null) 'following': 'true',
     };
     if (latitude != null && longitude != null) {
@@ -504,6 +508,7 @@ class EventService {
     String query = '',
     String state = 'all',
     bool? owned,
+    bool confirmedOnly = false,
   }) async {
     final uri = Uri.parse('$_apiBase/me/activities').replace(
       queryParameters: {
@@ -512,6 +517,7 @@ class EventService {
         if (cursor != null) 'cursor': cursor,
         if (query.trim().isNotEmpty) 'q': query.trim(),
         if (owned != null) 'owned': '$owned',
+        if (confirmedOnly) 'confirmedOnly': 'true',
       },
     );
     final response = await SessionTransport.client

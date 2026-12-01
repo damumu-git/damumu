@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from './api'
+import { LocalListTools } from './AdminListFilters.jsx'
 
 const blank = { slug: '', title: '', summary: '', body: '', cover_category: 'other', source_url: '', region_code: '', category_id: '', published: false, featured: false }
 const covers = { other: '通用', outdoors: '户外', culture: '文化', food: '餐饮', sports: '运动', study: '学习', social: '社交' }
@@ -53,10 +54,18 @@ export default function WebGuides() {
       <button className="button secondary" onClick={() => { setDraft(blank); setEditing(false); setError('') }}>新建指南</button>
     </div>
     {error && <p role="alert">{error}</p>}
-    <ul>{items.map(item => <li key={item.slug}>
+    <LocalListTools rows={items} dateField="updated_at" dateLabel="更新日期"
+      columns={ [['title', '名称'], ['region_code', '地区'], ['updated_at', '更新时间'], ['published', '发布状态']] }
+      searchFields={(item) => {
+        const region = regions.find((area) => area.code === item.region_code)
+        return [item.title, item.slug, item.summary, item.region_code,
+          region?.name_zh_cn, region?.name_ko_kr, region?.name_en_us]
+      }}>
+      {(visible) => <ul>{visible.map(item => <li key={item.slug}>
       <button className="button secondary" onClick={() => { setDraft(item); setEditing(true); setError('') }}>{item.title}</button>
       {' '}{item.published ? '已发布' : '未发布'}{item.featured ? ' · 首页推荐' : ''}
-    </li>)}</ul>
+    </li>)}</ul>}
+    </LocalListTools>
     <form className="form-grid" onSubmit={save}>
       <label>网址标识<input required pattern="[a-z0-9]+(-[a-z0-9]+)*" maxLength={80} disabled={editing} value={draft.slug} onChange={e => change('slug', e.target.value)} /></label>
       <label>标题<input required minLength={2} maxLength={120} value={draft.title} onChange={e => change('title', e.target.value)} /></label>

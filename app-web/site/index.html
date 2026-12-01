@@ -9,7 +9,7 @@
     />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     <title>探索活动 · 搭木木 DAMUMU</title>
-    <link rel="icon" href="/assets/damumu-brand/damumu-mark.webp" />
+    <link rel="icon" href="/assets/damumu-brand/app-icon.png" />
     <link rel="stylesheet" href="/fonts.css" />
     <link rel="stylesheet" href="/site.css" />
     <link rel="stylesheet" href="/neighborhood.css" />
@@ -19,8 +19,8 @@
     <a class="skip" href="#main">跳到正文</a>
     <header class="masthead">
       <a class="brand" href="/" aria-label="搭木木首页"
-        ><img src="/assets/damumu-brand/damumu-mark.webp" alt="" /><span
-          >DAMUMU<small>搭木木</small></span
+        ><img src="/assets/damumu-brand/app-icon.png" alt="" /><span
+          >搭木木<small>DAMUMU</small></span
         ></a
       >
       <nav aria-label="主导航">
@@ -40,7 +40,7 @@
             <li><a href="/me/following">我的关注</a></li>
             <li><a href="/me/friends">我的好友</a></li>
             <li><a href="/notifications">通知</a></li>
-            <li><a href="/me/recurring">定期活动计划</a></li>
+            <li><a href="/me/recurring">管理已有重复活动</a></li>
             <li><a href="/settings/profile">个人资料</a></li>
           </ul>
         </details>
@@ -87,10 +87,10 @@
               <option value="10000">₩10,000 以内</option>
               <option value="30000">₩30,000 以内</option>
             </select>
-            <select id="sort" data-label="排序" hidden>
-              <option value="recommended">即将开始</option>
+            <div id="sort-field">排序 <select id="sort" aria-label="排序">
+              <option value="soonest">即将开始</option>
               <option value="newest">最新发布</option>
-            </select>
+            </select></div>
           </div>
           <div id="categories" class="category-filters"></div>
           <p id="status" class="status" role="status"></p>
@@ -102,7 +102,7 @@
       </div>
     </main>
     <footer>
-      <span><strong>DAMUMU</strong> 搭木木 · 韩国线下活动社区</span>
+      <span><strong>搭木木</strong> DAMUMU · 韩国线下活动社区</span>
       <div class="footer-links">
         <a href="/download">下载 App</a>
         <a href="/interests">想一起去</a>

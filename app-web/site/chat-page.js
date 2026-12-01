@@ -1,5 +1,4 @@
-const recentDays = 7;
-const pageSize = 40;
+const pageSize = 50;
 const historyEdge = 64;
 export const conversationRoute = /^\/messages\/([0-9a-f-]{36})$/i;
 const messageGroups = [
@@ -443,7 +442,7 @@ export function createChatPage({
         .catch(() => { if (readMarker === message.id) readMarker = previous; });
     }
 
-    function fetchMessages(pagination = { recentDays }) {
+    function fetchMessages(pagination = {}) {
       const params = new URLSearchParams({ limit: pageSize, ...pagination });
       return request(base + "/messages?" + params, { auth: true, signal });
     }
@@ -468,7 +467,7 @@ export function createChatPage({
           viewport.focus({ preventScroll: true });
         older.hidden = !nextPage;
         empty.hidden = messages.children.length > 0;
-        empty.textContent = nextPage ? `最近 ${recentDays} 天没有消息。` : "暂无消息。";
+        empty.textContent = "暂无消息。";
         setScroll(historyPage && top + viewport.clientHeight < before
           ? top + viewport.scrollHeight - before
           : viewport.scrollHeight);
@@ -513,7 +512,7 @@ export function createChatPage({
     let submit;
     {
       const form = node("form", null, "form");
-      form.innerHTML = '<label><span class="sr-only">发送文字消息</span><textarea name="body" placeholder="输入消息…" rows="2" maxlength="4000" required></textarea></label><button class="button primary" type="submit">发送</button>';
+      form.innerHTML = '<label><span class="sr-only">发送文字消息</span><textarea name="body" enterkeyhint="enter" placeholder="输入消息…" rows="2" maxlength="4000" required></textarea></label><button class="button primary" type="submit">发送</button>';
       const addMenu = node("div", null, "chat-add-menu");
       const addButton = button("＋", () => {
         addMenu.hidden = !addMenu.hidden;

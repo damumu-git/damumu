@@ -271,6 +271,11 @@ const memberLevels = [
 const brandAssets = "/assets/damumu-brand/";
 
 function memberMedal(rank) {
+  if (rank === 1) {
+    const badge = node("span", null, "member-medal starter-medal");
+    badge.setAttribute("aria-hidden", "true");
+    return badge;
+  }
   const image = node("img", null, "member-medal");
   image.src = brandAssets + "level-" + rank + ".webp";
   image.alt = "";
@@ -303,7 +308,7 @@ function profileMemberLevel(level) {
 function showMemberLevelGuide(profileLevel) {
   const content = show("等级说明", "", true);
   const brand = node("img", null, "member-guide-brand");
-  brand.src = brandAssets + "damumu-mark.webp";
+  brand.src = brandAssets + "app-icon.png";
   brand.alt = "DAMUMU";
   content.querySelector("h2").prepend(brand);
   const steps = node("div", null, "member-guide-steps");
@@ -482,6 +487,7 @@ async function loadFeed(append = false) {
     limit: location.pathname === "/" ? "8" : "20",
   });
   const { city, district, ward } = browseFilters.values();
+  const mine = location.pathname === "/" && new URLSearchParams(location.search).get("feed") === "mine";
   const range = browseFilters.range();
   const following = location.pathname === "/explore" && new URLSearchParams(location.search).get("feed") === "following";
   if (following) params.set("following", "true");
@@ -506,9 +512,11 @@ async function loadFeed(append = false) {
   status.textContent = "正在加载活动…";
   more.hidden = true;
   try {
-    const page = await request("/activities?" + params, {
+    const myParams = new URLSearchParams({ limit: "20", confirmedOnly: "true" });
+    if (append && cursor) myParams.set("cursor", cursor);
+    const page = await request(mine ? "/me/activities?" + myParams : "/activities?" + params, {
       signal: controller.signal,
-      auth: following,
+      auth: following || mine,
     });
     if (feedRequest !== controller) return;
     cards.append(...page.items.map(card));
@@ -516,6 +524,7 @@ async function loadFeed(append = false) {
     cursor = page.hasMore ? page.nextCursor : null;
     status.textContent = feedCount
       ? "已展示 " + feedCount + " 场活动"
+      : mine ? "暂无已发布或已确认参加的活动。"
       : following
         ? "你关注的人暂时没有符合筛选条件的活动。可以调整筛选，或到活动详情关注组织者。"
         : "暂时没有符合条件的活动。试试其他城市、类别或关键词。";
@@ -528,7 +537,7 @@ async function loadFeed(append = false) {
     );
   } finally {
     if (feedRequest === controller)
-      more.hidden = location.pathname === "/" || !cursor;
+      more.hidden = (!mine && location.pathname === "/") || !cursor;
   }
 }
 
@@ -894,7 +903,7 @@ async function renderActivity(id, deferred) {
     if (item.approval_mode === "manual" && !owns)
       participation.append(node("p", "确认加入一场活动后，其他时间重叠的待确认申请和候补将自动撤回。", "meta"));
     if (owns && item.recurrence_id)
-      participation.append(actionLink("管理定期活动计划", "/me/recurring"));
+      participation.append(actionLink("管理已有重复活动", "/me/recurring"));
     const actions = node("div", null, "activity-actions");
     if (item.viewer_can_open_chat === true) {
       const chat = button("进入活动群聊", async () => {
@@ -1222,22 +1231,8 @@ function showPublish(template, seriesId) {
     </div>
     <div class="form-row"><label>人数上限（含组织者）<input name="capacity" type="number" value="6" min="2" max="100" required></label><label>预计线下人均费用（₩）<input name="price" type="text" inputmode="numeric" value="0" required></label></div>
     <label>集合点（报名通过后可见）<input name="place" required maxlength="100"></label>
-    <div class="form-row"><label>重复频率<select name="repeatFrequency"><option value="">不重复</option><option value="weekly">每周</option><option value="monthly">每月</option></select></label><label>结束方式<select name="repeatEndMode" disabled><option value="count">按场数结束</option><option value="until">截至日期</option></select></label></div>
-    <div class="form-row recurrence-end"><label>计划场数（含本场）<input name="repeatCount" type="number" min="2" max="12" value="2" disabled></label><label>截至日期（韩国）<input name="repeatUntil" type="date" disabled></label></div>
-    <p class="meta recurrence-help" hidden>最多12场，跨度不超过6个月。先发布本场，后续场次在开始前14天内逐期确认发布。每月没有对应日期则跳过该月，后续场次默认使用分类封面。</p>
     <label>报名方式<select name="approvalMode"><option value="manual">需组织者确认</option><option value="auto">直接加入</option></select></label>
     <button class="button primary" type="submit">发布活动</button>`;
-  const updateRecurrence = () => {
-    const enabled = Boolean(form.elements.repeatFrequency.value);
-    const byDate = form.elements.repeatEndMode.value === "until";
-    form.elements.repeatEndMode.disabled = !enabled;
-    form.elements.repeatCount.disabled = !enabled || byDate;
-    form.elements.repeatUntil.disabled = !enabled || !byDate;
-    form.elements.repeatUntil.required = enabled && byDate;
-    $(".recurrence-help", form).hidden = !enabled;
-  };
-  form.elements.repeatFrequency.addEventListener("change", updateRecurrence);
-  form.elements.repeatEndMode.addEventListener("change", updateRecurrence);
   const layout = node("div", null, "publish-layout");
   const preview = node("aside", null, "invitation-summary");
   const previewTitle = node("h2", "活动卡片预览");
@@ -1407,10 +1402,6 @@ function showPublish(template, seriesId) {
           minParticipants: 2,
           capacity: Number(values.capacity),
           approvalMode: values.approvalMode,
-          repeatFrequency: values.repeatFrequency || null,
-          repeatCount: values.repeatFrequency && values.repeatEndMode !== "until" ? Number(values.repeatCount) : null,
-          repeatUntil: values.repeatFrequency && values.repeatEndMode === "until"
-            ? new Date(values.repeatUntil + "T23:59:59+09:00").toISOString() : null,
           visibility: "public",
           priceMin: amount,
           priceMax: amount,
@@ -2127,7 +2118,7 @@ function showDownload() {
   const content = show("下载搭木木 App", "reading download-page");
   const card = node("section", null, "download-card");
   const logo = node("img", null, "download-logo");
-  logo.src = brandAssets + "damumu-mark.webp";
+  logo.src = brandAssets + "app-icon.png";
   logo.alt = "";
   const copy = node("div");
   const available = appStoreLinks.filter(({ url }) => url);
@@ -2204,10 +2195,23 @@ async function route() {
       $("#hero-title").textContent = "发现活动";
       $(".intro").textContent = "按地区和兴趣，找一场想参加的活动。";
     } else {
+      const mine = new URLSearchParams(location.search).get("feed") === "mine";
+      if (mine && !session) return requireLogin(() => {});
       $("#filters").hidden = true;
       $("#categories").hidden = true;
-      $("#gallery-title").textContent = "近期活动";
-      $(".toolbar").append(actionLink("查看全部", "/explore"));
+      $("#gallery-title").textContent = mine ? "我的活动" : "近期活动";
+      const toolbar = $("#gallery .toolbar");
+      if (!mine) toolbar.append($("#sort-field"), actionLink("查看全部", "/explore"));
+      if (session) {
+        const tabs = node("nav", null, "discover-feed-tabs");
+        tabs.setAttribute("aria-label", "活动来源");
+        for (const [label, href, active] of [["近期活动", "/", !mine], ["我的活动", "/?feed=mine", mine]]) {
+          const tab = actionLink(label, href, "discover-feed-tab");
+          if (active) tab.setAttribute("aria-current", "page");
+          tabs.append(tab);
+        }
+        toolbar.after(tabs);
+      }
       const preview = node("section", null, "gallery home-guides");
       preview.append(
         node("p", "DAMUMU EDITORIAL", "eyebrow"),
@@ -2322,6 +2326,12 @@ async function route() {
 }
 
 function syncFilters() {
+  if (location.pathname === "/") {
+    const params = new URLSearchParams(location.search);
+    params.set("sort", $("#sort").value);
+    history.replaceState(null, "", "/?" + params);
+    return;
+  }
   if (location.pathname !== "/explore") return;
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries({
@@ -2349,7 +2359,7 @@ async function setupFeed() {
   category = params.get("category") ?? "";
   $("#query").value = query;
   $("#max-price").value = params.get("maxPrice") ?? "";
-  $("#sort").value = params.get("sort") ?? "recommended";
+  $("#sort").value = params.get("sort") === "newest" ? "newest" : "soonest";
   const [regionData, categoryData] = await Promise.allSettled([
     request("/regions"),
     request("/categories"),
@@ -2379,6 +2389,7 @@ myMenu.addEventListener("keydown", (event) => {
   $("summary", myMenu).focus();
 });
 more.addEventListener("click", () => loadFeed(true));
+$("#sort").addEventListener("change", refreshFeed);
 $("#close").addEventListener("click", () => dialog.close());
 const memberPages = createMemberPages({
   show,

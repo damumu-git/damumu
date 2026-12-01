@@ -9,12 +9,26 @@ class MemberMedal extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => Image.asset(
-    'assets/damumu-brand/level-$rank.webp',
-    height: size,
-    width: size,
-    excludeFromSemantics: true,
-  );
+  Widget build(BuildContext context) {
+    if (rank == 1) {
+      return Container(
+        width: size,
+        height: size,
+        decoration: const BoxDecoration(
+          color: Color(0xFF174D88),
+          shape: BoxShape.circle,
+        ),
+        alignment: Alignment.center,
+        child: Icon(Icons.eco, size: size * .76, color: Colors.white),
+      );
+    }
+    return Image.asset(
+      'assets/damumu-brand/level-$rank.webp',
+      height: size,
+      width: size,
+      excludeFromSemantics: true,
+    );
+  }
 }
 
 class MemberLevelBadge extends StatelessWidget {

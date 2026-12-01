@@ -2484,3 +2484,19 @@ dialog.avatar-crop-dialog {
 .community-help-trigger { display: inline-grid; place-items: center; width: 2rem; height: 2rem; border: 1px solid currentColor; border-radius: 50%; background: #fff; color: var(--blue); font-size: 1rem; font-weight: 800; cursor: pointer; }
 .community-help-dialog h2, .community-help-dialog h3 { margin: 0; }
 .community-help-dialog p { margin: 0.4rem 0 0.9rem; }
+.member-medal.starter-medal {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #174d88;
+  flex: none;
+}
+.starter-medal::before {
+  content: '';
+  display: block;
+  width: 55%;
+  height: 45%;
+  border-radius: 75% 0 75% 0;
+  background: white;
+  transform: rotate(-12deg);
+}

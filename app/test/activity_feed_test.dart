@@ -28,6 +28,28 @@ ActivityPage page(List<String> ids, {String? next}) => ActivityPage(
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  test('home only selects an upload after its cover review is approved', () {
+    EventItem item(String status) => EventItem(
+      id: 1,
+      emoji: '⭐',
+      title: 'Activity',
+      category: '',
+      time: '',
+      area: '',
+      distance: '',
+      host: '',
+      hostScore: 0,
+      joined: 1,
+      capacity: 6,
+      coverUrl: '/uploads/events/cover.webp',
+      localizedContent: {'cover_review_status': status},
+    );
+
+    expect(item('approved').approvedHomeCover, '/uploads/events/cover.webp');
+    expect(item('pending').approvedHomeCover, isNull);
+    expect(item('rejected').approvedHomeCover, isNull);
+  });
+
   Future<void> mount(WidgetTester tester, ActivityPageLoader loader) async {
     final auth = AuthController()
       ..user = const AuthUser(

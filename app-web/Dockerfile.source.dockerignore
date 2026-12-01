@@ -13,6 +13,13 @@
 !app/assets/
 !app/assets/damumu-brand/
 !app/assets/damumu-brand/*.webp
+!app/android/
+!app/android/app/
+!app/android/app/src/
+!app/android/app/src/main/
+!app/android/app/src/main/res/
+!app/android/app/src/main/res/mipmap-xxxhdpi/
+!app/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
 !app/assets/fonts/
 !app/assets/fonts/ResourceHanRounded-LICENSE.txt
 !app/assets/activity-covers/

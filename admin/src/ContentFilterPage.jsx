@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from './api'
+import { LocalListTools, SortHeader } from './AdminListFilters.jsx'
 
 export default function ContentFilterPage() {
   const [terms, setTerms] = useState(null)
@@ -44,11 +45,14 @@ export default function ContentFilterPage() {
         <button className="button primary" disabled={pending || input.trim().length < 2}>添加并启用</button>
       </form>
       {error && <p role="alert">{error}</p>}
-      {terms && <table>
-        <thead><tr><th>词条</th><th>状态</th><th>操作</th></tr></thead>
-        <tbody>{terms.map((entry) => (
+      {terms && <LocalListTools rows={terms} dateField="updated_at" dateLabel="更新日期"
+        columns={[]} searchFields={(row) => [row.term]}>
+        {(visible, key, order, setOrder) => <table>
+        <thead><tr><SortHeader field="term" order={order} onSort={setOrder}>词条</SortHeader><SortHeader field="is_enabled" order={order} onSort={setOrder}>状态</SortHeader><SortHeader field="updated_at" order={order} onSort={setOrder}>更新时间</SortHeader><th>操作</th></tr></thead>
+        <tbody>{visible.map((entry) => (
           <tr key={entry.term}>
             <td>{entry.term}</td><td>{entry.is_enabled ? '已启用' : '已停用'}</td>
+            <td>{entry.updated_at ? new Date(entry.updated_at).toLocaleString() : '—'}</td>
             <td><button className="button secondary" type="button" disabled={pending}
               onClick={() => save(entry.term, !entry.is_enabled)}>
               {entry.is_enabled ? '停用' : '启用'}
@@ -56,6 +60,7 @@ export default function ContentFilterPage() {
           </tr>
         ))}</tbody>
       </table>}
+      </LocalListTools>}
     </section>
   )
 }
