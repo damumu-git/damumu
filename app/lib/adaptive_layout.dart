@@ -3,22 +3,51 @@ import 'dart:ui' show DisplayFeature, DisplayFeatureState, DisplayFeatureType;
 
 import 'package:flutter/material.dart';
 
-/// Keeps the Navigator, including overlays, in the largest usable pane.
-class AdaptiveViewport extends StatelessWidget {
+bool _separatesDisplay(DisplayFeature feature) =>
+    feature.type == DisplayFeatureType.hinge ||
+    (feature.type == DisplayFeatureType.fold &&
+        feature.state == DisplayFeatureState.postureHalfOpened);
+
+/// Finds a vertical separator only when each side can host a message pane.
+Rect? wideInboxHinge(MediaQueryData media) {
+  final separators = media.displayFeatures.where(_separatesDisplay);
+  if (separators.length != 1) return null;
+  final seam = separators.single.bounds;
+  if (seam.top > 0 ||
+      seam.bottom < media.size.height ||
+      seam.left - media.viewPadding.left < 296 ||
+      media.size.width - media.viewPadding.right - seam.right < 260) {
+    return null;
+  }
+  return seam;
+}
+
+/// Keeps routes in one pane unless the visible message inbox can span a hinge.
+class AdaptiveViewport extends StatefulWidget {
   const AdaptiveViewport({required this.child, super.key});
 
   final Widget child;
   static const double maxWidth = 1200;
 
+  static ValueChanged<bool>? inboxSpanController(BuildContext context) =>
+      context.findAncestorStateOfType<_AdaptiveViewportState>()?._setInboxSpan;
+
+  @override
+  State<AdaptiveViewport> createState() => _AdaptiveViewportState();
+}
+
+class _AdaptiveViewportState extends State<AdaptiveViewport> {
+  bool _spanInbox = false;
+
+  void _setInboxSpan(bool value) {
+    if (mounted && _spanInbox != value) setState(() => _spanInbox = value);
+  }
+
   static Rect _pane(MediaQueryData media) {
     final bounds = Offset.zero & media.size;
     var panes = [bounds];
     for (final feature in media.displayFeatures) {
-      final split =
-          feature.type == DisplayFeatureType.hinge ||
-          (feature.type == DisplayFeatureType.fold &&
-              feature.state == DisplayFeatureState.postureHalfOpened);
-      if (!split) continue;
+      if (!_separatesDisplay(feature)) continue;
       final seam = feature.bounds;
       panes = [
         for (final pane in panes)
@@ -48,7 +77,11 @@ class AdaptiveViewport extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final media = MediaQuery.of(context).copyWith(size: constraints.biggest);
-      final pane = _pane(media);
+      final span =
+          _spanInbox &&
+          media.size.width <= AdaptiveViewport.maxWidth &&
+          wideInboxHinge(media) != null;
+      final pane = span ? Offset.zero & media.size : _pane(media);
       final left = math.max(pane.left, media.viewPadding.left);
       final right = math.min(
         pane.right,
@@ -57,7 +90,7 @@ class AdaptiveViewport extends StatelessWidget {
       final safePane = right > left
           ? Rect.fromLTRB(left, pane.top, right, pane.bottom)
           : pane;
-      final width = math.min(safePane.width, maxWidth);
+      final width = math.min(safePane.width, AdaptiveViewport.maxWidth);
       final rect = Rect.fromCenter(
         center: safePane.center,
         width: width,
@@ -101,7 +134,7 @@ class AdaptiveViewport extends StatelessWidget {
                   ),
                 ),
               ),
-              child: child,
+              child: widget.child,
             ),
           ),
         ),

@@ -12,6 +12,7 @@ import 'adaptive_layout.dart';
 import 'auth.dart';
 import 'event_service.dart';
 import 'event_cover_image.dart';
+import 'community_help.dart';
 import 'l10n.dart';
 import 'session_transport.dart';
 
@@ -119,7 +120,13 @@ class _ActivitySeriesPageState extends State<ActivitySeriesPage> {
       AdaptiveContent(child: _buildPage(context));
 
   Widget _buildPage(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(context.tr('seriesTitle'))),
+    appBar: AppBar(
+      title: Text(context.tr('seriesTitle')),
+      actions: const [
+        CommunityHelpButton(topic: CommunityHelpTopic.series),
+        SizedBox(width: 8),
+      ],
+    ),
     body: FutureBuilder(
       future: _result,
       builder: (context, snapshot) {

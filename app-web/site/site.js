@@ -1,3 +1,4 @@
+import { browseSelect } from "/browse-catalogs.js";
 import { createRecurringPage } from "/recurring-events.js";
 import { createCommunityPages } from "/community-pages.js";
 import { createMemberPages } from "/member-pages.js";
@@ -446,37 +447,25 @@ function card(item) {
   return article;
 }
 
-function renderCategories(focusLevel) {
+function renderCategories(focus) {
   const selected = categories.find((entry) => entry.id === category);
   const major = selected?.level === 2 ? selected.parent_id : selected?.id ?? "";
   const majors = categories.filter((entry) => entry.level === 1);
   const minors = major ? categoryChildren(major) : [];
   const groups = $("#categories");
-  const rows = [];
-  let nextFocus;
-  function categoryRow(title, options, active) {
-    const group = node("div", null, "category-group");
-    const row = node("div", null, "categories");
-    row.setAttribute("role", "group");
-    row.setAttribute("aria-label", title);
-    for (const entry of options) {
-      const item = button(entry.name_zh_cn, () => {
-        category = entry.id;
-        renderCategories(title);
-        refreshFeed();
-      });
-      const pressed = active === entry.id;
-      item.setAttribute("aria-pressed", String(pressed));
-      if (focusLevel === title && pressed) nextFocus = item;
-      row.append(item);
-    }
-    group.append(node("span", title, "category-group-label"), row);
-    return group;
+  function change(value, field) {
+    category = value;
+    renderCategories(field);
+    refreshFeed();
   }
-  if (majors.length) rows.push(categoryRow("大分类", [{ id: "", name_zh_cn: "全部大类" }, ...majors], major));
-  if (minors.length) rows.push(categoryRow("小分类", [{ id: major, name_zh_cn: "全部小类" }, ...minors], category));
-  groups.replaceChildren(...rows);
-  nextFocus?.focus({ preventScroll: true });
+  groups.classList.add("browse-cascade");
+  groups.replaceChildren(
+    browseSelect("活动大分类", "全部大分类", majors.map((item) => [item.id, item.name_zh_cn]),
+      major, (value) => change(value, "major-category"), "major-category"),
+    browseSelect("活动小分类", "全部小分类", minors.map((item) => [item.id, item.name_zh_cn]),
+      selected?.level === 2 ? category : "", (value) => change(value || major, "minor-category"), "minor-category"),
+  );
+  if (focus) groups.querySelector(`select[name="${focus}"]`)?.focus({ preventScroll: true });
 }
 
 async function loadFeed(append = false) {

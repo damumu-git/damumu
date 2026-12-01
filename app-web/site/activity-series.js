@@ -1,3 +1,4 @@
+import { addCommunityHelp } from "/browse-catalogs.js";
 export function createActivitySeries({ show, node, button, actionLink, request, requireLogin, handleForm, showError, session, cover, card, eventLink, uploadCover, uploadedImage }) {
   const link = (item) => "/series/" + encodeURIComponent(item.slug || item.id);
   const endpoint = (id) => "/events/" + encodeURIComponent(id);
@@ -31,6 +32,7 @@ export function createActivitySeries({ show, node, button, actionLink, request, 
   }
   async function index() {
     const content = show("活动系列", "workspace-page series-page");
+    addCommunityHelp({ node, button }, content.querySelector("h1"), "series");
     const toolbar = node("div", null, "series-toolbar");
     const actions = node("div", null, "section-nav");
     actions.append(actionLink("搭木木周末", "/series/damu-weekend", "button primary"),

@@ -440,6 +440,9 @@ class EventService {
     double? longitude,
     String? city,
     String? district,
+    String? categoryId,
+    DateTime? from,
+    DateTime? to,
     int radiusMeters = 10000,
     int limit = 20,
     String? cursor,
@@ -449,6 +452,9 @@ class EventService {
     final query = <String, String>{
       'limit': limit.toString(),
       'cursor': ?cursor,
+      'categoryId': ?categoryId,
+      'from': ?from?.toUtc().toIso8601String(),
+      'to': ?to?.toUtc().toIso8601String(),
       if (recommended) 'sort': 'recommended',
       if (followingToken != null) 'following': 'true',
     };

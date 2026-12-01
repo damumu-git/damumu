@@ -88,7 +88,7 @@ class RankedMemberName extends StatelessWidget {
               alignment: PlaceholderAlignment.middle,
               child: Padding(
                 padding: const EdgeInsetsDirectional.only(end: 3),
-                child: MemberMedal(rank: rank, size: 16),
+                child: MemberMedal(rank: rank, size: 18),
               ),
             ),
           TextSpan(text: name),
