@@ -1,3 +1,4 @@
+import { regionFields, regionSelection } from "/browse-catalogs.js";
 import { datePresets, dateRange, dayInSeoul, validDay } from "/seoul-dates.js";
 
 import { renderCalendar } from "/date-picker.js";
@@ -57,53 +58,13 @@ export function createBrowseFilters({ node, button, changed }) {
     changed();
   }
 
-  function chooseRegion(key, code) {
-    if (draft[key] === code) return;
-    draft[key] = code;
-    if (key === "city") draft.district = "";
-    if (key !== "ward") draft.ward = "";
-    renderRegions();
-    const sameChoice = Array.from(locationPicker.body.querySelectorAll("[data-region-key]"))
-      .find((element) => element.dataset.regionKey === key && element.dataset.code === code);
-    sameChoice?.focus();
-  }
-
-  function renderRegions() {
-    const cities = catalog.filter((item) => item.level === 1);
-    const popular = ["首尔", "釜山", "仁川", "京畿道"]
-      .map((name) => cities.find((entry) => entry.name_zh_cn.startsWith(name)))
-      .filter(Boolean);
-    const quick = node("div", null, "popular-regions");
-    if (popular.length) quick.append(node("span", "热门地区", "meta"));
-    for (const item of popular) {
-      const option = button(item.name_zh_cn, () => chooseRegion("city", item.code), "filter-pill");
-      option.setAttribute("aria-pressed", String(draft.city === item.code));
-      quick.append(option);
-    }
-    const columns = node("div", null, "region-columns");
-    const districts = catalog.filter((item) => item.level === 2 && item.parent_code === draft.city);
-    const wards = catalog.filter((item) => item.level === 3 && item.parent_code === draft.district);
-    for (const [key, title, options, all, hint] of [
-      ["city", "市／道", cities, "全部地区", "暂时无法获取地区"],
-      ["district", "市／郡／区", districts, "整个市／道", "先选择市／道"],
-      ["ward", "下辖区", wards, "整个市／郡／区", "该地区暂无下辖区可选"],
-    ]) {
-      if (key === "ward" && !draft.district) continue;
-      const column = node("section", null, "region-column");
-      column.append(node("h4", title));
-      const list = node("div", null, "region-options");
-      if (!options.length) list.append(node("p", hint, "meta"));
-      for (const option of options.length ? [{ code: "", name_zh_cn: all }, ...options] : []) {
-        const item = button(option.name_zh_cn, () => chooseRegion(key, option.code), "filter-option");
-        item.setAttribute("aria-pressed", String(draft[key] === option.code));
-        item.dataset.regionKey = key;
-        item.dataset.code = option.code;
-        list.append(item);
-      }
-      column.append(list);
-      columns.append(column);
-    }
-    locationPicker.body.replaceChildren(quick, columns);
+  function renderRegions(focus) {
+    locationPicker.body.replaceChildren(regionFields(catalog, draft, (value) => {
+      const key = ["city", "district", "ward"].find((key) => value[key] !== draft[key]);
+      draft = value;
+      renderRegions(key);
+    }));
+    if (focus) locationPicker.body.querySelector(`select[name="${focus}"]`)?.focus();
   }
 
   const dateFilters = document.querySelector("#date-filters");
@@ -191,12 +152,7 @@ export function createBrowseFilters({ node, button, changed }) {
   return {
     restore(params, regions) {
       catalog = regions;
-      selected = freshRegion();
-      for (const [index, key] of ["city", "district", "ward"].entries()) {
-        const entry = catalog.find((item) => item.code === params.get(key) && item.level === index + 1);
-        if (entry && (!index || entry.parent_code === (index === 1 ? selected.city : selected.district)))
-          selected[key] = entry.code;
-      }
+      selected = regionSelection(catalog, params);
       const exact = params.get("day");
       day = validDay(exact) ? exact : "";
       const when = params.get("when");

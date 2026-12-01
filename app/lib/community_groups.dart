@@ -12,6 +12,7 @@ import 'activity_series.dart';
 import 'adaptive_layout.dart';
 import 'auth.dart';
 import 'event_cover_image.dart';
+import 'community_help.dart';
 import 'l10n.dart';
 import 'member_level_guide.dart';
 import 'session_transport.dart';
@@ -68,7 +69,13 @@ class _CommunityGroupsPageState extends State<CommunityGroupsPage> {
       AdaptiveContent(child: _buildPage(context));
 
   Widget _buildPage(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(context.tr('communityGroups'))),
+    appBar: AppBar(
+      title: Text(context.tr('communityGroups')),
+      actions: const [
+        CommunityHelpButton(topic: CommunityHelpTopic.group),
+        SizedBox(width: 8),
+      ],
+    ),
     floatingActionButton: FloatingActionButton.extended(
       onPressed: _create,
       icon: const Icon(Icons.add),

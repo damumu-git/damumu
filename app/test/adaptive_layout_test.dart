@@ -1,9 +1,12 @@
+import 'dart:convert';
 import 'dart:ui' show DisplayFeature, DisplayFeatureState, DisplayFeatureType;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:zaihandazi/adaptive_layout.dart';
 import 'package:zaihandazi/auth.dart';
 import 'package:zaihandazi/event_service.dart';
@@ -11,6 +14,113 @@ import 'package:zaihandazi/main.dart';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('inbox unfolds without losing the open chat or its draft', (
+    tester,
+  ) async {
+    const narrow = Size(390, 760);
+    const wide = Size(756, 760);
+    final view = ValueNotifier(const MediaQueryData(size: narrow));
+    await tester.binding.setSurfaceSize(narrow);
+    addTearDown(view.dispose);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final auth = AuthController()
+      ..token = 'fixture'
+      ..user = const AuthUser(
+        id: 'viewer',
+        nickname: 'Viewer',
+        email: 'viewer@example.test',
+      );
+    final client = MockClient(
+      (request) async => http.Response(
+        jsonEncode({
+          'data': switch (request.url.path) {
+            '/api/v1/conversations' => [
+              {
+                'id': 'chat-1',
+                'conversation_type': 'event',
+                'display_title': 'First activity',
+              },
+              {
+                'id': 'chat-2',
+                'conversation_type': 'event',
+                'display_title': 'Second activity',
+              },
+            ],
+            '/api/v1/conversations/chat-1/messages' => {
+              'items': [],
+              'hasMore': false,
+              'conversationStatus': 'active',
+            },
+            '/api/v1/me/notifications' => [],
+            _ => {'unreadCount': 0},
+          },
+        }),
+        200,
+      ),
+    );
+
+    await http.runWithClient(() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (_, child) => ValueListenableBuilder(
+            valueListenable: view,
+            builder: (_, media, _) => MediaQuery(
+              data: media,
+              child: AdaptiveViewport(child: child!),
+            ),
+          ),
+          home: AuthScope(
+            controller: auth,
+            child: const AppShell(loadRemoteEvents: false),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('main-nav-3')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('First activity'));
+      await tester.pumpAndSettle();
+      final composer = find.descendant(
+        of: find.byType(ChatPage),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(composer, 'Unsent draft');
+      expect(find.text('Second activity'), findsNothing);
+
+      await tester.binding.setSurfaceSize(wide);
+      view.value = const MediaQueryData(
+        size: wide,
+        displayFeatures: [
+          DisplayFeature(
+            bounds: Rect.fromLTRB(365, 0, 391, 760),
+            type: DisplayFeatureType.hinge,
+            state: DisplayFeatureState.postureFlat,
+          ),
+        ],
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.text('Second activity')).right, lessThan(365));
+      expect(tester.getRect(composer).left, greaterThanOrEqualTo(391));
+      expect(
+        tester.widget<TextField>(composer).controller?.text,
+        'Unsent draft',
+      );
+
+      await tester.binding.setSurfaceSize(narrow);
+      view.value = const MediaQueryData(size: narrow);
+      await tester.pumpAndSettle();
+      expect(find.text('Second activity'), findsNothing);
+      expect(
+        tester.widget<TextField>(composer).controller?.text,
+        'Unsent draft',
+      );
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Second activity'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }, () => client);
+  });
 
   testWidgets('hinges keep routes and dialogs in the same usable pane', (
     tester,

@@ -19,12 +19,26 @@ class ActivityCategory {
     this.isFeatured = false,
     this.requiresCustomLabel = false,
     this.parentId,
+    this.nameKo,
+    this.nameEn,
   });
 
   final String id;
   final String code;
   final int level;
   final String name;
+  final String? nameKo;
+  final String? nameEn;
+
+  String displayName(String language) {
+    final translated = switch (language) {
+      'ko' => nameKo,
+      'en' => nameEn,
+      _ => null,
+    };
+    return translated == null || translated.trim().isEmpty ? name : translated;
+  }
+
   final String icon;
   final String? iconKey;
   final String? iconUrl;
@@ -38,6 +52,8 @@ class ActivityCategory {
         code: json['code'] as String,
         level: json['level'] as int,
         name: json['name_zh_cn'] as String,
+        nameKo: json['name_ko_kr'] as String?,
+        nameEn: json['name_en_us'] as String?,
         icon: (json['icon'] as String?) ?? '◇',
         iconKey: json['icon_key'] as String?,
         iconUrl: json['icon_url'] as String?,

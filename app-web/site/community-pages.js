@@ -1,3 +1,4 @@
+import { addCommunityHelp, regionFields, regionSelection } from "/browse-catalogs.js";
 import { datePresets, dateQuery, dateRange, dayInSeoul, shiftDay } from "/seoul-dates.js";
 
 export function createCommunityPages(ui) {
@@ -82,7 +83,9 @@ export function createCommunityPages(ui) {
       );
     } else {
       const header = node("header", null, "group-catalog-header");
-      header.append(content.querySelector("h1"), actionLink("创建小组", root + "/new", "button primary"));
+      const title = content.querySelector("h1");
+      addCommunityHelp({ node, button }, title, "group");
+      header.append(title, actionLink("创建小组", root + "/new", "button primary"));
       content.append(header);
     }
     try {
@@ -565,6 +568,13 @@ export function createCommunityPages(ui) {
   async function calendar() {
     const content = show("活动日历", "agenda-page");
     const params = new URLSearchParams(location.search);
+    function calendarUrl(date, regions = Object.fromEntries(params)) {
+      const query = new URLSearchParams();
+      for (const key of ["city", "district", "ward"]) if (regions[key]) query.set(key, regions[key]);
+      for (const [key, value] of Object.entries(date)) if (value) query.set(key, value);
+      return "/calendar" + (query.size ? "?" + query : "");
+    }
+
     const today = dayInSeoul();
     const selected = params.get("month");
     const month = /^20\d{2}-(0[1-9]|1[0-2])$/.test(selected) ? selected : null;
@@ -573,12 +583,12 @@ export function createCommunityPages(ui) {
     const filters = node("nav", null, "agenda-filters");
     filters.setAttribute("aria-label", "日历日期");
     for (const [key, label] of [["", "未来 30 天"], ...Object.entries(datePresets)]) {
-      const link = actionLink(label, key ? "/calendar?when=" + key : "/calendar", "filter-pill");
+      const link = actionLink(label, calendarUrl({ when: key }), "filter-pill");
       if (!month && (key ? key === preset : !Object.hasOwn(datePresets, preset)))
         link.setAttribute("aria-current", "page");
       filters.append(link);
     }
-    const monthLink = actionLink("按月查看", "/calendar?month=" + (month || today.slice(0, 7)), "filter-trigger");
+    const monthLink = actionLink("按月查看", calendarUrl({ month: month || today.slice(0, 7) }), "filter-trigger");
     if (month) {
       monthLink.classList.add("is-selected");
       monthLink.setAttribute("aria-current", "page");
@@ -592,11 +602,26 @@ export function createCommunityPages(ui) {
       range = [month + "-01", shiftDay(adjacent(1) + "-01", -1)];
       const controls = node("div", null, "agenda-month");
       controls.append(
-        actionLink("上个月", "/calendar?month=" + adjacent(-1)),
+        actionLink("上个月", calendarUrl({ month: adjacent(-1) })),
         node("strong", `${year} 年 ${number} 月`),
-        actionLink("下个月", "/calendar?month=" + adjacent(1)),
+        actionLink("下个月", calendarUrl({ month: adjacent(1) })),
       );
       content.append(controls);
+    }
+
+    const locationControls = node("div", null, "agenda-location");
+    content.append(locationControls);
+    let region = {};
+    try {
+      const catalog = await request("/regions");
+      if (!content.isConnected) return;
+      region = regionSelection(catalog, params);
+      locationControls.append(regionFields(catalog, region, (selection) => {
+        location.assign(calendarUrl({ month, when: month ? null : preset }, selection));
+      }));
+    } catch (error) {
+      if (!content.isConnected) return;
+      locationControls.append(node("p", "地区目录暂时无法加载。", "meta"));
     }
 
     const dayNumber = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Seoul", month: "long", day: "numeric" });
@@ -620,6 +645,8 @@ export function createCommunityPages(ui) {
       state.textContent = "正在查找活动…";
       try {
         const query = new URLSearchParams({ ...dateQuery(range), sort: "recommended", limit: "30" });
+        if (region.city) query.set("city", region.city);
+        if (region.ward || region.district) query.set("district", region.ward || region.district);
         if (position) query.set("cursor", position);
         const [page, names] = await Promise.all([request("/activities?" + query), categoryNames]);
         if (!content.isConnected) return;

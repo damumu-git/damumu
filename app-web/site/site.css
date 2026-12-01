@@ -2448,8 +2448,8 @@ dialog.avatar-crop-dialog {
 .ranked-member-name > span { min-width: 0; }
 .ranked-member-name .member-medal {
   flex: 0 0 auto;
-  width: 1.23em;
-  height: 1.23em;
+  width: 1.36em;
+  height: 1.36em;
   object-fit: contain;
 }
 .activity-card {
@@ -2470,3 +2470,17 @@ dialog.avatar-crop-dialog {
   font-weight: 700;
   overflow-wrap: anywhere;
 }
+
+.browse-cascade {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.65rem;
+}
+.browse-cascade-field { display: grid; gap: 0.3rem; min-width: 0; font-size: 0.9rem; font-weight: 700; }
+.browse-cascade-field select { width: 100%; min-width: 0; padding: 0.55rem 0.65rem; border: 1px solid var(--line); border-radius: 0.65rem; color: inherit; background: #fff; font: inherit; }
+.browse-cascade-field select:disabled { opacity: 0.6; }
+.agenda-location { margin-block: 0.8rem 1rem; }
+.community-title { display: flex; align-items: center; gap: 0.65rem; }
+.community-help-trigger { display: inline-grid; place-items: center; width: 2rem; height: 2rem; border: 1px solid currentColor; border-radius: 50%; background: #fff; color: var(--blue); font-size: 1rem; font-weight: 800; cursor: pointer; }
+.community-help-dialog h2, .community-help-dialog h3 { margin: 0; }
+.community-help-dialog p { margin: 0.4rem 0 0.9rem; }

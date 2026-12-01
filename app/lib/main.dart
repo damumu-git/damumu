@@ -37,6 +37,8 @@ import 'feedback.dart';
 import 'feedback_model.dart';
 import 'l10n.dart';
 import 'build_failure.dart';
+import 'browse_regions.dart';
+import 'activity_calendar.dart';
 import 'location_service.dart';
 import 'event_cover_image.dart';
 import 'social_service.dart';
@@ -529,6 +531,21 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
+  ValueChanged<bool>? _inboxSpanController;
+  bool _spanRequested = false;
+
+  void _syncInboxSpan() {
+    final current = _index == 3 && (ModalRoute.isCurrentOf(context) ?? true);
+    if (_spanRequested == current) return;
+    _spanRequested = current;
+    _inboxSpanController = AdaptiveViewport.inboxSpanController(context);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _spanRequested == current)
+        _inboxSpanController?.call(current);
+    });
+  }
+
+  bool _inboxConversationOpen = false;
   final _messagesKey = GlobalKey<_MessagesPageState>();
 
   void _openNotifications() {
@@ -575,6 +592,12 @@ class _AppShellState extends State<AppShell> {
 
   @override
   void dispose() {
+    if (_spanRequested) {
+      final controller = _inboxSpanController;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => controller?.call(false),
+      );
+    }
     if (identical(_activeShell, this)) _activeShell = null;
     _realtimeSubscription?.cancel();
     _pushSubscription?.cancel();
@@ -709,6 +732,9 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    _syncInboxSpan();
+    final seam = _index == 3 ? wideInboxHinge(MediaQuery.of(context)) : null;
+    const compactRailWidth = 72.0;
     final pages = [
       HomePage(
         events: _events,
@@ -745,8 +771,14 @@ class _AppShellState extends State<AppShell> {
         onCreated: _created,
         loadRemoteData: widget.loadRemoteEvents,
       ),
-      AdaptiveContent(
-        child: MessagesPage(key: _messagesKey, onUnreadChanged: _loadUnread),
+      MessagesPage(
+        key: _messagesKey,
+        active: _index == 3,
+        hingeInboxWidth: seam == null ? null : seam.left - compactRailWidth,
+        hingeGap: seam?.width ?? 0,
+        onUnreadChanged: _loadUnread,
+        onConversationChanged: (open) =>
+            setState(() => _inboxConversationOpen = open),
       ),
       const AdaptiveContent(child: ProfilePage()),
     ];
@@ -776,48 +808,60 @@ class _AppShellState extends State<AppShell> {
         final media = MediaQuery.of(context);
         final width = constraints.maxWidth - media.padding.horizontal;
         final compactLandscape = constraints.maxHeight < 500 && width >= 600;
-        final wide = kIsWeb ? width >= 900 : width >= 700 || compactLandscape;
+        final wide =
+            seam != null ||
+            (kIsWeb ? width >= 900 : width >= 700 || compactLandscape);
         return Scaffold(
           body: SafeArea(
             bottom: wide,
             child: Row(
               children: [
                 if (wide)
-                  NavigationRail(
-                    minWidth: 104,
-                    scrollable: true,
-                    leading: kIsWeb
-                        ? Padding(
-                            padding: const EdgeInsets.fromLTRB(12, 14, 12, 20),
-                            child: Text(
-                              'DAMUMU',
-                              style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(
-                                    color: _ink,
-                                    fontWeight: FontWeight.w900,
-                                    letterSpacing: 2,
-                                  ),
+                  SizedBox(
+                    width: seam == null ? null : compactRailWidth,
+                    child: NavigationRail(
+                      minWidth: seam == null ? 104 : compactRailWidth,
+                      scrollable: true,
+                      leading: kIsWeb && seam == null
+                          ? Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                12,
+                                14,
+                                12,
+                                20,
+                              ),
+                              child: Text(
+                                'DAMUMU',
+                                style: Theme.of(context).textTheme.titleMedium
+                                    ?.copyWith(
+                                      color: _ink,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: 2,
+                                    ),
+                              ),
+                            )
+                          : null,
+                      selectedIndex: _index,
+                      onDestinationSelected: _selectTab,
+                      labelType: seam == null
+                          ? NavigationRailLabelType.all
+                          : NavigationRailLabelType.none,
+                      destinations: [
+                        for (var i = 0; i < labels.length; i++)
+                          NavigationRailDestination(
+                            icon: Badge.count(
+                              count: _unread,
+                              isLabelVisible: i == 3 && _unread > 0,
+                              child: Icon(_FloatingDock._icons[i]),
                             ),
-                          )
-                        : null,
-                    selectedIndex: _index,
-                    onDestinationSelected: _selectTab,
-                    labelType: NavigationRailLabelType.all,
-                    destinations: [
-                      for (var i = 0; i < labels.length; i++)
-                        NavigationRailDestination(
-                          icon: Badge.count(
-                            count: _unread,
-                            isLabelVisible: i == 3 && _unread > 0,
-                            child: Icon(_FloatingDock._icons[i]),
+                            label: Text(labels[i]),
                           ),
-                          label: Text(labels[i]),
-                        ),
-                    ],
+                      ],
+                    ),
                   )
                 else
                   const SizedBox.shrink(),
-                if (wide)
+                if (wide && seam == null)
                   const VerticalDivider(width: 1)
                 else
                   const SizedBox.shrink(),
@@ -825,7 +869,11 @@ class _AppShellState extends State<AppShell> {
               ],
             ),
           ),
-          bottomNavigationBar: wide
+          bottomNavigationBar:
+              wide ||
+                  (_index == 3 &&
+                      _inboxConversationOpen &&
+                      width < _wideInboxMinWidth)
               ? null
               : _FloatingDock(
                   selectedIndex: _index,
@@ -1254,38 +1302,12 @@ class _HomePageState extends State<HomePage> {
                 Row(
                   children: [
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (!kIsWeb) ...[
-                            Text(
-                              context.tr('previewBrandLine'),
-                              style: const TextStyle(
-                                fontSize: 10,
-                                color: _green,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 1.5,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                          ],
-                          Text(
-                            context.tr(kIsWeb ? 'home' : 'homeGreeting'),
-                            style: Theme.of(context).textTheme.headlineSmall,
-                          ),
-                        ],
+                      child: Text(
+                        context.tr('home'),
+                        style: Theme.of(context).textTheme.headlineSmall,
                       ),
                     ),
-                    IconButton(
-                      onPressed: () => _openGroupsPage(context),
-                      tooltip: context.tr('communityGroups'),
-                      icon: const Icon(Icons.groups_outlined),
-                    ),
-                    IconButton(
-                      onPressed: () => _openSeriesPage(context),
-                      tooltip: context.tr('seriesTitle'),
-                      icon: const Icon(Icons.event_repeat_outlined),
-                    ),
+                    const _CommunityMenu(),
                     IconButton(
                       onPressed: widget.onOpenNotifications,
                       tooltip: context.tr('notifications'),
@@ -1328,47 +1350,46 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ),
                 ),
-                if (!kIsWeb)
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(24),
-                    decoration: BoxDecoration(
-                      color: _ink,
-                      borderRadius: BorderRadius.circular(AppPalette.radius),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          context.tr('homeEyebrow'),
-                          style: const TextStyle(
-                            fontSize: 10,
-                            color: AppPalette.primary,
-                            letterSpacing: 2,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          context.tr('homeHeroTitle'),
-                          style: const TextStyle(
-                            fontSize: 26,
-                            fontWeight: FontWeight.w700,
-                            height: 1.4,
-                            color: Colors.white,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          context.tr('homeHeroSubtitle'),
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: Color(0xFFBDD3E2),
-                          ),
-                        ),
-                      ],
-                    ),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: _ink,
+                    borderRadius: BorderRadius.circular(AppPalette.radius),
                   ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        context.tr('homeEyebrow'),
+                        style: const TextStyle(
+                          fontSize: 10,
+                          color: AppPalette.primary,
+                          letterSpacing: 2,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        context.tr('homeHeroTitle'),
+                        style: const TextStyle(
+                          fontSize: 26,
+                          fontWeight: FontWeight.w700,
+                          height: 1.4,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        context.tr('homeHeroSubtitle'),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFFBDD3E2),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
                 const SizedBox(height: 18),
               ],
             ),
@@ -2180,7 +2201,10 @@ class _DiscoverPageState extends State<DiscoverPage> {
   String? _city;
   String? _district;
   String? _ward;
-  String? _category;
+  String? _majorCategory;
+  String? _minorCategory;
+  List<ActivityCategory> _categoryCatalog = [];
+  bool _catalogFailed = false;
   final _filters = <String>{};
   final _search = TextEditingController();
 
@@ -2196,33 +2220,56 @@ class _DiscoverPageState extends State<DiscoverPage> {
   @override
   void initState() {
     super.initState();
-    _loadRegions();
+    _loadBrowseCatalogs();
   }
 
   @override
   void didUpdateWidget(covariant DiscoverPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.loadRegions && !oldWidget.loadRegions) {
-      _loadRegions();
+      _loadBrowseCatalogs();
       if (_following) _loadRegional();
     }
   }
 
-  Future<void> _loadRegions() async {
-    if (!widget.loadRegions || _regionsLoading || _regions.isNotEmpty) return;
-    _regionsLoading = true;
-    try {
-      final regions = await RegionService.load();
-      if (mounted) setState(() => _regions = regions);
-    } catch (_) {
-      // Loaded activities can still supply region choices if the catalog is unavailable.
-    } finally {
-      _regionsLoading = false;
+  Future<void> _loadBrowseCatalogs() async {
+    if (!widget.loadRegions ||
+        _regionsLoading ||
+        (_regions.isNotEmpty && _categoryCatalog.isNotEmpty))
+      return;
+    setState(() {
+      _regionsLoading = true;
+      _catalogFailed = false;
+    });
+    Future<void> load<T>(
+      Future<T> Function() fetch,
+      ValueChanged<T> save,
+    ) async {
+      try {
+        final value = await fetch();
+        if (mounted) setState(() => save(value));
+      } catch (_) {
+        if (mounted) setState(() => _catalogFailed = true);
+      }
     }
+
+    await Future.wait([
+      if (_regions.isEmpty)
+        load(RegionService.load, (regions) => _regions = regions),
+      if (_categoryCatalog.isEmpty)
+        load(
+          CategoryService.load,
+          (categories) => _categoryCatalog = categories,
+        ),
+    ]);
+    if (mounted) setState(() => _regionsLoading = false);
   }
 
+  String? get _categoryId => _minorCategory ?? _majorCategory;
+
   bool get _usesRegionalFeed =>
-      _following || (_city != null && widget.regionalLoader != null);
+      _following ||
+      ((_city != null || _categoryId != null) && widget.regionalLoader != null);
 
   Future<void> _loadRegional({bool append = false}) async {
     if (!_usesRegionalFeed || (append && _regionalLoading)) return;
@@ -2232,12 +2279,13 @@ class _DiscoverPageState extends State<DiscoverPage> {
       _regionalFailed = false;
     });
     try {
-      final page = _following
+      final page = _following || _categoryId != null
           ? await EventService.list(
               city: _city,
               district: _ward ?? _district,
+              categoryId: _categoryId,
               cursor: append ? _regionalCursor : null,
-              followingToken: AuthScope.of(context).token!,
+              followingToken: _following ? AuthScope.of(context).token : null,
             )
           : await widget.regionalLoader!(
               city: _city,
@@ -2274,14 +2322,27 @@ class _DiscoverPageState extends State<DiscoverPage> {
       _city = city;
       _district = district;
       _ward = ward;
-      _category = null;
-      _regionalRequest++;
-      _regionalLoading = false;
-      _regionalEvents = [];
-      _regionalHasMore = false;
-      _regionalCursor = null;
+      _resetFeed();
     });
     _loadRegional();
+  }
+
+  void _selectCategories(String? major, String? minor) {
+    setState(() {
+      _majorCategory = major;
+      _minorCategory = minor;
+      _resetFeed();
+    });
+    _loadRegional();
+  }
+
+  void _resetFeed() {
+    _regionalRequest++;
+    _regionalLoading = false;
+    _regionalFailed = false;
+    _regionalEvents = [];
+    _regionalHasMore = false;
+    _regionalCursor = null;
   }
 
   @override
@@ -2301,12 +2362,6 @@ class _DiscoverPageState extends State<DiscoverPage> {
       now.day + (now.weekday == DateTime.sunday ? -1 : 6 - now.weekday),
     );
     final monday = DateTime(saturday.year, saturday.month, saturday.day + 2);
-    String category(EventItem event) => activityText(
-      context,
-      event.localizedContent,
-      'category',
-      event.category,
-    );
     String title(EventItem event) =>
         activityText(context, event.localizedContent, 'title', event.title);
     bool canJoin(EventItem event) =>
@@ -2339,33 +2394,12 @@ class _DiscoverPageState extends State<DiscoverPage> {
     }
 
     final language = Localizations.localeOf(context).languageCode;
-    final cities = <String, String>{
-      for (final event in widget.events)
-        if (city(event).isNotEmpty) city(event): event.area.split(' · ').first,
-      for (final region in _regions)
-        if (region.level == 1) region.code: region.displayName(language),
+    Map<String, String> categoryOptions(int level) => {
+      for (final category in _categoryCatalog)
+        if (category.level == level &&
+            (level == 1 || category.parentId == _majorCategory))
+          category.id: category.displayName(language),
     };
-    final districts = <String, String>{
-      for (final event in [...widget.events, ..._regionalEvents])
-        if (city(event) == _city &&
-            district(event).isNotEmpty &&
-            municipality(event) == null)
-          district(event): event.area.split(' · ').last,
-      for (final region in _regions)
-        if (region.level == 2 && region.parentCode == _city)
-          region.code: region.displayName(language),
-    };
-    final wards = <String, String>{
-      for (final region in _regions)
-        if (region.level == 3 && region.parentCode == _district)
-          region.code: regionNameWithoutParent(
-            region.displayName(language),
-            districts[_district] ?? '',
-          ),
-    };
-    final categories =
-        upcoming.map(category).where((name) => name.isNotEmpty).toSet().toList()
-          ..sort();
     final visible =
         upcoming.where((event) {
           final start = event.startsAt?.toLocal();
@@ -2376,7 +2410,15 @@ class _DiscoverPageState extends State<DiscoverPage> {
             return false;
           }
           if (_ward != null && district(event) != _ward) return false;
-          if (_category != null && category(event) != _category) return false;
+          if (!_usesRegionalFeed && _categoryId != null) {
+            final eventCategory = event.localizedContent?['category_id'];
+            final category = _categoryCatalog
+                .where((item) => item.id == eventCategory)
+                .firstOrNull;
+            if (eventCategory != _categoryId &&
+                category?.parentId != _categoryId)
+              return false;
+          }
           if (_filters.contains('discoverToday') &&
               (start == null || DateUtils.dateOnly(start) != today)) {
             return false;
@@ -2415,9 +2457,16 @@ class _DiscoverPageState extends State<DiscoverPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            context.tr('discover'),
-            style: Theme.of(context).textTheme.headlineLarge,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  context.tr('discover'),
+                  style: Theme.of(context).textTheme.headlineLarge,
+                ),
+              ),
+              const _CommunityMenu(),
+            ],
           ),
           if (widget.enableFollowing && AuthScope.of(context).token != null) ...[
             const SizedBox(height: 10),
@@ -2451,46 +2500,41 @@ class _DiscoverPageState extends State<DiscoverPage> {
             ),
           ),
           const SizedBox(height: 12),
+          BrowseRegionFields(
+            regions: _regions,
+            value: (city: _city, district: _district, ward: _ward),
+            onChanged: (value) =>
+                _selectRegion(value.city, value.district, value.ward),
+          ),
+          const SizedBox(height: 8),
           Row(
             children: [
               Expanded(
-                child: _DiscoverMenu(
-                  label: context.tr('regionProvince'),
-                  value: _city,
-                  options: cities,
-                  onChanged: (value) => _selectRegion(value, null),
+                child: CatalogSelect(
+                  label: context.tr('browseMajorCategory'),
+                  value: _majorCategory,
+                  options: categoryOptions(1),
+                  onChanged: (value) => _selectCategories(value, null),
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: _DiscoverMenu(
-                  label: context.tr('regionMunicipality'),
-                  value: _district,
-                  options: districts,
-                  enabled: _city != null && districts.isNotEmpty,
-                  onChanged: (value) => _selectRegion(_city, value),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _DiscoverMenu(
-                  label: context.tr('discoverCategory'),
-                  value: _category,
-                  options: {for (final category in categories) category: category},
-                  onChanged: (value) => setState(() => _category = value),
+                child: CatalogSelect(
+                  label: context.tr('browseMinorCategory'),
+                  value: _minorCategory,
+                  options: categoryOptions(2),
+                  onChanged: (value) =>
+                      _selectCategories(_majorCategory, value),
                 ),
               ),
             ],
           ),
-          if (wards.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            _DiscoverMenu(
-              label: context.tr('regionWard'),
-              value: _ward,
-              options: wards,
-              onChanged: (value) => _selectRegion(_city, _district, value),
+          if (_catalogFailed)
+            TextButton.icon(
+              onPressed: _loadBrowseCatalogs,
+              icon: const Icon(Icons.refresh),
+              label: Text(context.tr('reloadBrowseCatalogs')),
             ),
-          ],
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
@@ -2547,7 +2591,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
               ),
             if (query.isNotEmpty ||
                 _city != null ||
-                _category != null ||
+                _categoryId != null ||
                 _filters.isNotEmpty)
               Align(
                 alignment: AlignmentDirectional.centerStart,
@@ -2658,86 +2702,6 @@ class _DiscoverPageState extends State<DiscoverPage> {
       ),
     );
   }
-}
-
-class _DiscoverMenu extends StatelessWidget {
-  const _DiscoverMenu({
-    required this.label,
-    required this.value,
-    required this.options,
-    required this.onChanged,
-    this.enabled = true,
-  });
-
-  final String label;
-  final String? value;
-  final Map<String, String> options;
-  final ValueChanged<String?> onChanged;
-  final bool enabled;
-
-  @override
-  Widget build(BuildContext context) => PopupMenuButton<String>(
-    tooltip: label,
-    enabled: enabled,
-    position: PopupMenuPosition.under,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-    onSelected: (selection) => onChanged(selection.isEmpty ? null : selection),
-    itemBuilder: (context) => [
-      CheckedPopupMenuItem(
-        value: '',
-        checked: value == null,
-        child: Text(context.tr('discoverAll')),
-      ),
-      for (final option
-          in (options.entries.toList()
-            ..sort((a, b) => a.value.compareTo(b.value))))
-        CheckedPopupMenuItem(
-          value: option.key,
-          checked: value == option.key,
-          child: Text(option.value),
-        ),
-    ],
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-      decoration: BoxDecoration(
-        color: enabled
-            ? AppPalette.soft
-            : Theme.of(context).colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelSmall,
-                ),
-                Text(
-                  options[value] ?? context.tr('discoverAll'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    color: enabled ? null : Theme.of(context).disabledColor,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Icon(
-            Icons.keyboard_arrow_down_rounded,
-            size: 16,
-            color: enabled ? null : Theme.of(context).disabledColor,
-          ),
-        ],
-      ),
-    ),
-  );
 }
 
 class _EventPaginationFooter extends StatelessWidget {
@@ -5582,17 +5546,36 @@ class _InfoBox extends StatelessWidget {
   );
 }
 
+const _wideInboxMinWidth = 570.0;
+
 class MessagesPage extends StatefulWidget {
-  const MessagesPage({required this.onUnreadChanged, super.key});
+  const MessagesPage({
+    required this.onUnreadChanged,
+    required this.onConversationChanged,
+    required this.active,
+    this.hingeInboxWidth,
+    this.hingeGap = 0,
+    super.key,
+  });
+
   final Future<void> Function() onUnreadChanged;
+  final ValueChanged<bool> onConversationChanged;
+  final bool active;
+  final double? hingeInboxWidth;
+  final double hingeGap;
 
   @override
   State<MessagesPage> createState() => _MessagesPageState();
 }
 
 class _MessagesPageState extends State<MessagesPage> {
-  void _selectSegment(int index) => setState(() => _segment = index);
+  void _selectSegment(int index) {
+    if (_segment == index) return;
+    _selectConversation(null);
+    setState(() => _segment = index);
+  }
 
+  String? _selectedConversationId;
   int _segment = 0;
   bool _loading = true;
   bool _hasLoadedInbox = false;
@@ -5667,6 +5650,14 @@ class _MessagesPageState extends State<MessagesPage> {
         _error = null;
         _loading = false;
       });
+      if (_selectedConversationId != null &&
+          !_conversations.any(
+            (item) =>
+                item.id == _selectedConversationId &&
+                _inChatSegment(item, _segment == 0 ? 'event' : 'direct'),
+          )) {
+        _selectConversation(null);
+      }
       await widget.onUnreadChanged();
     } catch (error) {
       if (mounted) {
@@ -5696,7 +5687,62 @@ class _MessagesPageState extends State<MessagesPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final wide =
+          widget.hingeInboxWidth != null ||
+          constraints.maxWidth >= _wideInboxMinWidth;
+      final conversation = _conversations
+          .where((item) => item.id == _selectedConversationId)
+          .firstOrNull;
+      final showInbox = wide || conversation == null;
+      return PopScope(
+        canPop: !widget.active || wide || conversation == null,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && widget.active && !wide && conversation != null) {
+            _selectConversation(null);
+          }
+        },
+        child: Row(
+          children: [
+            SizedBox(
+              width: wide
+                  ? widget.hingeInboxWidth ??
+                        (constraints.maxWidth * .36).clamp(238.0, 330.0)
+                  : showInbox
+                  ? constraints.maxWidth
+                  : 0,
+              child: showInbox ? _inbox(context, wide: wide) : null,
+            ),
+            SizedBox(
+              width: widget.hingeInboxWidth != null
+                  ? widget.hingeGap
+                  : (wide ? 1 : 0),
+              child: wide && widget.hingeInboxWidth == null
+                  ? const VerticalDivider(width: 1)
+                  : null,
+            ),
+            Expanded(
+              child: conversation == null
+                  ? (wide
+                        ? Center(child: Text(context.tr('pickConversation')))
+                        : const SizedBox.shrink())
+                  : ChatPage(
+                      key: ValueKey(conversation.id),
+                      conversation: conversation,
+                      embedded: true,
+                      active: widget.active,
+                      onBack: wide ? null : () => _selectConversation(null),
+                      onRead: () => _load(showProgress: false),
+                    ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+
+  Widget _inbox(BuildContext context, {required bool wide}) => Column(
     children: [
       PagePadding(
         child: Column(
@@ -5706,7 +5752,9 @@ class _MessagesPageState extends State<MessagesPage> {
                 Expanded(
                   child: Text(
                     context.tr('messagesTitle'),
-                    style: Theme.of(context).textTheme.headlineLarge,
+                    style: wide
+                        ? Theme.of(context).textTheme.titleLarge
+                        : Theme.of(context).textTheme.headlineLarge,
                   ),
                 ),
                 TextButton(
@@ -5858,7 +5906,8 @@ class _MessagesPageState extends State<MessagesPage> {
                     : item.lastMessageBody ?? context.tr('chatCreated'),
                 time: _relativeTime(item.lastMessageAt),
                 unread: item.unreadCount,
-                onTap: () => _openChat(item),
+                selected: _selectedConversationId == item.id,
+                onTap: () => _selectConversation(item.id),
               ),
             ),
           ),
@@ -6016,6 +6065,7 @@ class _MessagesPageState extends State<MessagesPage> {
             .where((conversation) => conversation.id != item.id)
             .toList(),
       );
+      if (_selectedConversationId == item.id) _selectConversation(null);
       await widget.onUnreadChanged();
     } catch (error) {
       if (mounted) _showMessageError(context, '$error');
@@ -6039,11 +6089,11 @@ class _MessagesPageState extends State<MessagesPage> {
     }
   }
 
-  Future<void> _openChat(ConversationItem item) async {
-    await Navigator.of(
-      context,
-    ).push(MaterialPageRoute(builder: (_) => ChatPage(conversation: item)));
-    await _load();
+  void _selectConversation(String? id) {
+    if (id == _selectedConversationId) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _selectedConversationId = id);
+    widget.onConversationChanged(id != null);
   }
 
   Future<void> _openContactRequests() async {
@@ -6168,6 +6218,7 @@ class _ChatTile extends StatelessWidget {
     required this.message,
     required this.time,
     required this.onTap,
+    this.selected = false,
     this.unread = 0,
     this.avatarUrl,
     this.showAvatar = true,
@@ -6177,6 +6228,7 @@ class _ChatTile extends StatelessWidget {
   final String message;
   final String time;
   final VoidCallback onTap;
+  final bool selected;
   final int unread;
   final String? avatarUrl;
   final bool showAvatar;
@@ -6190,6 +6242,8 @@ class _ChatTile extends StatelessWidget {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       onTap: onTap,
+      selected: selected,
+      selectedTileColor: AppPalette.soft,
       leading: showAvatar
           ? UserAvatarImage(nickname: title, radius: 26, avatarUrl: avatarUrl)
           : null,
@@ -6264,8 +6318,20 @@ class _NoticeTile extends StatelessWidget {
 }
 
 class ChatPage extends StatefulWidget {
-  const ChatPage({required this.conversation, super.key});
+  const ChatPage({
+    required this.conversation,
+    this.embedded = false,
+    this.active = true,
+    this.onBack,
+    this.onRead,
+    super.key,
+  });
+
   final ConversationItem conversation;
+  final bool embedded;
+  final bool active;
+  final VoidCallback? onBack;
+  final VoidCallback? onRead;
 
   @override
   State<ChatPage> createState() => _ChatPageState();
@@ -6309,6 +6375,16 @@ class _ChatPageState extends State<ChatPage> {
       }
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  @override
+  void didUpdateWidget(covariant ChatPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.active) _load(showProgress: false);
+      });
+    }
   }
 
   @override
@@ -6374,12 +6450,13 @@ class _ChatPageState extends State<ChatPage> {
           unawaited(_deliverPending(message));
         }
       }
-      if (page.items.isNotEmpty) {
+      if (mounted && widget.active && page.items.isNotEmpty) {
         await SocialService.readConversation(
           token,
           widget.conversation.id,
           page.items.last.id,
         );
+        if (mounted && widget.active) widget.onRead?.call();
       }
     } catch (error) {
       if (mounted) {
@@ -6399,11 +6476,17 @@ class _ChatPageState extends State<ChatPage> {
 
   Widget _buildPage(BuildContext context) => Scaffold(
     appBar: AppBar(
+      automaticallyImplyLeading: !widget.embedded,
+      leading: widget.onBack == null
+          ? null
+          : BackButton(onPressed: widget.onBack),
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             widget.conversation.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
           ),
           Text(
@@ -6421,11 +6504,13 @@ class _ChatPageState extends State<ChatPage> {
                         ? 'friendChat'
                         : 'privateChat',
                   ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 11, fontWeight: FontWeight.normal),
           ),
         ],
       ),
-      actions: [const _HomeAction()],
+      actions: [if (!widget.embedded) const _HomeAction()],
     ),
     body: Column(
       children: [
@@ -7877,6 +7962,57 @@ Future<void> _openSimilarEvent(
         ),
       ),
     ),
+  );
+}
+
+class _CommunityMenu extends StatelessWidget {
+  const _CommunityMenu();
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<String>(
+    tooltip: context.tr('browseCommunityMenu'),
+    onSelected: (item) {
+      switch (item) {
+        case 'series':
+          _openSeriesPage(context);
+        case 'groups':
+          _openGroupsPage(context);
+        case 'calendar':
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => ActivityCalendarPage(openEvent: _openSeriesEvent),
+            ),
+          );
+      }
+    },
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            context.tr('communityMenuLabel'),
+            style: Theme.of(context).textTheme.labelLarge,
+          ),
+          const Icon(Icons.expand_more, size: 18),
+        ],
+      ),
+    ),
+    itemBuilder: (context) => [
+      for (final (value, icon, label) in [
+        ('series', Icons.event_repeat_outlined, 'seriesTitle'),
+        ('groups', Icons.groups_outlined, 'communityGroups'),
+        ('calendar', Icons.calendar_month_outlined, 'activityCalendar'),
+      ])
+        PopupMenuItem(
+          value: value,
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(icon),
+            title: Text(context.tr(label)),
+          ),
+        ),
+    ],
   );
 }
 
