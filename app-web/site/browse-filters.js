@@ -130,6 +130,7 @@ export function createBrowseFilters({ node, button, changed }) {
     }
     details.append(summary, menu);
     select.before(details);
+    select.hidden = true;
     details.addEventListener("keydown", (event) => {
       if (event.key === "Escape" && details.open) { details.open = false; summary.focus(); }
     });

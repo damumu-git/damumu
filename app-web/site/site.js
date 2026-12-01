@@ -2416,7 +2416,6 @@ myMenu.addEventListener("keydown", (event) => {
   $("summary", myMenu).focus();
 });
 more.addEventListener("click", () => loadFeed(true));
-$("#sort").addEventListener("change", refreshFeed);
 $("#close").addEventListener("click", () => dialog.close());
 const memberPages = createMemberPages({
   show,
