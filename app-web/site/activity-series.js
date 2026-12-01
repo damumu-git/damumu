@@ -1,5 +1,6 @@
 import { addCommunityHelp, regionFields } from "/browse-catalogs.js";
-export function createActivitySeries({ show, node, button, actionLink, request, requireLogin, handleForm, showError, session, cover, card, eventLink, uploadCover, uploadedImage }) {
+import { imageAccept } from "/image-file.js";
+export function createActivitySeries({ show, node, button, actionLink, request, requireLogin, handleForm, showError, session, cover, card, eventLink, cropPhoto, uploadRecapPhoto, uploadedImage }) {
   const link = (item) => "/series/" + encodeURIComponent(item.slug || item.id);
   const endpoint = (id) => "/events/" + encodeURIComponent(id);
   const slots = [["", "暂不登记"], ["saturday", "周六"], ["sunday", "周日"], ["either", "周六或周日均可"]];
@@ -183,12 +184,15 @@ export function createActivitySeries({ show, node, button, actionLink, request, 
       const owns = item.organizer_user_id === session()?.user.id;
       if (edit) {
         if (!owns || !item.ended) throw new Error("仅组织者可编辑已结束的公开活动回顾。");
-        const editor = form(content, '<label>回顾正文<textarea name="body" required minlength="2" maxlength="2000"></textarea></label><label>回顾照片（最多三张）<input name="photos" type="file" accept="image/*" multiple></label><label class="series-subscribe"><input type="checkbox" name="clearPhotos"> 移除现有照片</label><label class="series-subscribe"><input type="checkbox" name="photosApproved"> 已获得照片公开使用许可</label><label class="series-subscribe"><input type="checkbox" name="showCover"> 已获得许可，使用已有活动封面</label>', async ({ body, showCover, clearPhotos, photosApproved }) => {
-          const files = [...editor.elements.photos.files];
+        const photos = [];
+        let cropping = false;
+        const editor = form(content, '<label>回顾正文<textarea name="body" required minlength="2" maxlength="2000"></textarea></label><div data-recap-picker></div><label class="series-subscribe"><input type="checkbox" name="clearPhotos"> 移除现有照片</label><label class="series-subscribe"><input type="checkbox" name="photosApproved"> 已获得照片公开使用许可</label><label class="series-subscribe"><input type="checkbox" name="showCover"> 已获得许可，使用已有活动封面</label>', async ({ body, showCover, clearPhotos, photosApproved }) => {
+          if (cropping) throw new Error("请先完成照片裁切。");
+          const files = photos.map((photo) => photo.jpeg);
           if (files.length > 3 || (files.length && !photosApproved)) throw new Error("最多选择三张照片，并确认获得公开使用许可。");
           const uploaded = [];
           try {
-            for (const file of files) uploaded.push(await uploadCover(file));
+            for (const file of files) uploaded.push(await uploadRecapPhoto(file));
             const photoIds = files.length || clearPhotos ? uploaded : (item.recap_photos || []).map((photo) => photo.id);
             await request(endpoint(id) + "/recap", { auth: true, method: "PUT",
               data: { body, showCover: Boolean(showCover), photoIds, photosApproved: Boolean(photosApproved) || !files.length } });
@@ -200,6 +204,67 @@ export function createActivitySeries({ show, node, button, actionLink, request, 
         });
         editor.elements.body.value = item.recap || "";
         editor.elements.showCover.checked = item.recap_show_cover;
+        const picker = editor.querySelector("[data-recap-picker]");
+        const input = node("input");
+        input.type = "file";
+        input.accept = imageAccept;
+        input.multiple = true;
+        input.hidden = true;
+        const choose = button("选择并裁切照片", () => input.click(), "button ghost");
+        choose.type = "button";
+        const previews = node("div", null, "recap-photo-previews");
+        const status = node("p", null, "meta");
+        status.setAttribute("role", "status");
+        function renderPreviews() {
+          previews.replaceChildren();
+          photos.forEach((photo, index) => {
+            const figure = node("figure", null, "recap-photo-preview");
+            const image = node("img");
+            image.src = photo.url;
+            image.alt = "已裁切照片 " + (index + 1);
+            const remove = button("移除照片 " + (index + 1), () => {
+              URL.revokeObjectURL(photo.url);
+              photos.splice(index, 1);
+              renderPreviews();
+            }, "button ghost");
+            remove.type = "button";
+            figure.append(image, remove);
+            previews.append(figure);
+          });
+          choose.disabled = cropping || photos.length >= 3;
+          status.textContent = `已选 ${photos.length} / 3 张。上传新照片会替换原有配图。`;
+        }
+        input.addEventListener("change", async () => {
+          const files = [...input.files];
+          input.value = "";
+          if (cropping || !files.length) return;
+          if (files.length > 3 - photos.length)
+            return showError(picker, new Error("最多可选三张照片。"));
+          const submit = editor.querySelector('button[type="submit"]');
+          picker.querySelector(".form-error")?.remove();
+          cropping = choose.disabled = submit.disabled = true;
+          try {
+            for (const file of files) {
+              const jpeg = await cropPhoto(file, {
+                width: 1280, height: 960, titleText: "裁切活动回顾照片",
+                confirmText: "确认裁切", sizeLimit: 1536000,
+              });
+              if (jpeg) photos.push({ jpeg, url: URL.createObjectURL(jpeg) });
+              renderPreviews();
+            }
+          } catch (error) {
+            showError(picker, error);
+          } finally {
+            cropping = submit.disabled = false;
+            renderPreviews();
+            choose.focus({ preventScroll: true });
+          }
+        });
+        window.addEventListener("pagehide", (event) => {
+          if (!event.persisted) for (const photo of photos) URL.revokeObjectURL(photo.url);
+        }, { once: true });
+        picker.append(node("p", "回顾照片（最多三张）"), choose, input, previews, status);
+        renderPreviews();
       } else {
         if (item.recap_show_cover && item.recap) content.append(cover(item, "detail-cover"));
         content.append(node("p", item.recap || "组织者暂未发布回顾。", "detail-copy"));
@@ -236,9 +301,9 @@ export function createActivitySeries({ show, node, button, actionLink, request, 
       if (item.series_id) actions.append(actionLink(item.series_title, "/series/" + (item.series_slug || item.series_id)));
       if (item.recap) actions.append(actionLink("活动回顾", eventLink(id) + "/recap"));
       if (item.ended && item.organizer_user_id === session()?.user.id)
-        actions.append(actionLink("写活动回顾", eventLink(id) + "/recap/edit"),
-          actionLink("复办活动", "/activities/new?copy=" + id + (item.series_id ? "&series=" + item.series_id : "")));
+        actions.append(actionLink(item.recap ? "编辑活动回顾" : "写活动回顾", eventLink(id) + "/recap/edit"));
       content.append(actions);
+      return item;
     } catch {
       // Private and cancelled activities have no public story.
     }

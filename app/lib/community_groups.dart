@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import 'package:http_parser/http_parser.dart';
 import 'package:image_picker/image_picker.dart';
+import 'picked_image_type.dart';
 
 import 'activity_series.dart';
 import 'adaptive_layout.dart';
@@ -822,6 +823,7 @@ class _GroupEditorState extends State<_GroupEditor> {
         maxHeight: 2400,
       );
       if (photo == null) return;
+      await validatePickedImage(photo);
       final bytes = await compute(prepareEventCover, await photo.readAsBytes());
       if (mounted) setState(() => _image = bytes);
     } catch (error) {

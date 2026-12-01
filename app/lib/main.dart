@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
@@ -31,11 +31,11 @@ import 'emoji_picture.dart';
 import 'chat_image.dart';
 import 'event_service.dart';
 import 'direct_contact.dart';
-import 'session_devices.dart';
 import 'friends.dart';
 import 'feedback.dart';
 import 'feedback_model.dart';
 import 'form_help.dart';
+import 'picked_image_type.dart';
 import 'chat_edge_back.dart';
 import 'l10n.dart';
 import 'build_failure.dart';
@@ -3191,7 +3191,8 @@ class _EventDetailPageState extends State<EventDetailPage> {
                               e.localizedContent?['confirmed_at']) !=
                           null)
                         _Pill(context.tr('eventConfirmed'), green: true),
-                      if (e.isExpired) _Pill(context.tr('pastActivity')),
+                      if (!cancelled && e.isPast)
+                        _Pill(context.tr('pastActivity')),
                       if (!cancelled && e.isInProgress)
                         _Pill(context.tr('activityInProgress'), green: true),
                       if (e.isOwned) const _Pill('我发布的', green: true),
@@ -4756,9 +4757,10 @@ class _CreateEventPageState extends State<CreateEventPage> {
         imageQuality: 92,
       );
       if (picked == null || !mounted) return;
-      if (await picked.length() > 128 * 1024 * 1024) {
-        throw const FormatException('largePhotoProcessingFailed');
-      }
+      await validatePickedImage(
+        picked,
+        allowHeic: !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS,
+      );
       if (source == ImageSource.camera) {
         // The iOS picker can return before its native dismissal completes.
         // Give the user a Flutter preview before presenting the native cropper.
@@ -7456,6 +7458,7 @@ class _ChatPageState extends State<ChatPage> {
     setState(() => _sending = true);
     String? uploadedMediaId;
     try {
+      await validatePickedImage(picked);
       final originalBytes = await picked.readAsBytes();
       final bytes = await compressChatImage(originalBytes);
       if (bytes.length > chatImageTargetBytes) {
@@ -8304,18 +8307,6 @@ class ProfilePage extends StatelessWidget {
                 title: context.tr('logout'),
                 onTap: auth.logout,
               ),
-              _Menu(
-                icon: Icons.devices_outlined,
-                title: context.tr('sessionsTitle'),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => SessionDevicesPage(
-                      token: auth.token!,
-                      onSignOut: auth.logout,
-                    ),
-                  ),
-                ),
-              ),
             ],
           ),
         ),
@@ -8639,9 +8630,9 @@ class MyActivitiesPage extends StatefulWidget {
   State<MyActivitiesPage> createState() => _MyActivitiesPageState();
 }
 
-class _MyActivitiesPageState extends State<MyActivitiesPage>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabs = TabController(length: 3, vsync: this);
+class _MyActivitiesPageState extends State<MyActivitiesPage> {
+  bool _owned = false;
+  String _activityState = 'upcoming';
   final _search = TextEditingController();
   final List<Map<String, dynamic>> _rows = [];
   Timer? _searchDebounce;
@@ -8651,36 +8642,38 @@ class _MyActivitiesPageState extends State<MyActivitiesPage>
   bool _loadingMore = false;
   bool _failed = false;
   int _generation = 0;
-  int _currentTab = 0;
 
   Future<void> _reload() => _load(reset: true);
 
-  Future<void> _load({bool reset = false}) async {
+  Future<void> _refresh() => _load(reset: true, preserveRows: true);
+
+  Future<void> _load({bool reset = false, bool preserveRows = false}) async {
     if (!reset && (_loadingMore || !_hasMore)) return;
     if (reset) {
       _generation++;
-      _cursor = null;
-      _rows.clear();
+      if (!preserveRows) {
+        _cursor = null;
+        _rows.clear();
+      }
     }
     final generation = _generation;
     setState(() {
-      _loading = reset;
+      _loading = reset && _rows.isEmpty;
       _loadingMore = true;
       _failed = false;
     });
     try {
       final page = await EventService.myActivityPage(
         widget.token,
-        cursor: _cursor,
+        cursor: reset ? null : _cursor,
         query: _search.text,
-        state: widget.selectSource
-            ? 'all'
-            : ['upcoming', 'feedback', 'history'][_currentTab],
-        owned: widget.selectSource ? true : null,
+        state: widget.selectSource ? 'all' : _activityState,
+        owned: widget.selectSource || _owned,
         confirmedOnly: widget.embedded,
       );
       if (!mounted || generation != _generation) return;
       setState(() {
+        if (reset) _rows.clear();
         _rows.addAll(page.items);
         _cursor = page.nextCursor;
         _hasMore = page.hasMore;
@@ -8701,19 +8694,12 @@ class _MyActivitiesPageState extends State<MyActivitiesPage>
   void initState() {
     super.initState();
     _reload();
-    _tabs.addListener(() {
-      if (_tabs.index != _currentTab) {
-        _currentTab = _tabs.index;
-        _reload();
-      }
-    });
   }
 
   @override
   void dispose() {
     _searchDebounce?.cancel();
     _search.dispose();
-    _tabs.dispose();
     super.dispose();
   }
 
@@ -8745,19 +8731,59 @@ class _MyActivitiesPageState extends State<MyActivitiesPage>
           ),
         if (!widget.embedded) const _HomeAction(),
       ],
-      bottom: widget.selectSource
-          ? null
-          : TabBar(
-              controller: _tabs,
-              tabs: [
-                Tab(text: context.tr('myActivityCurrent')),
-                Tab(text: context.tr('myActivityPendingFeedback')),
-                Tab(text: context.tr('myActivityHistory')),
-              ],
-            ),
     ),
     body: Column(
       children: [
+        if (!widget.selectSource)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final owned in [false, true])
+                      ChoiceChip(
+                        label: Text(
+                          context.tr(
+                            owned ? 'myActivityHosted' : 'myActivityJoined',
+                          ),
+                        ),
+                        selected: _owned == owned,
+                        onSelected: (_) {
+                          if (_owned == owned) return;
+                          _owned = owned;
+                          if (_owned && _activityState == 'feedback') {
+                            _activityState = 'upcoming';
+                          }
+                          _reload();
+                        },
+                      ),
+                  ],
+                ),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final (state, label) in [
+                      ('upcoming', 'myActivityCurrent'),
+                      if (!_owned) ('feedback', 'myActivityPendingFeedback'),
+                      ('history', 'myActivityHistory'),
+                    ])
+                      ChoiceChip(
+                        label: Text(context.tr(label)),
+                        selected: _activityState == state,
+                        onSelected: (_) {
+                          if (_activityState == state) return;
+                          _activityState = state;
+                          _reload();
+                        },
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
           child: TextField(
@@ -8789,25 +8815,10 @@ class _MyActivitiesPageState extends State<MyActivitiesPage>
                   storageKey: 'organized',
                   isOrganizer: true,
                 )
-              : TabBarView(
-                  controller: _tabs,
-                  children: [
-                    _activityList(
-                      _rows,
-                      context.tr('myActivityEmpty'),
-                      storageKey: 'current',
-                    ),
-                    _activityList(
-                      _rows,
-                      context.tr('myActivityEmpty'),
-                      storageKey: 'feedback',
-                    ),
-                    _activityList(
-                      _rows,
-                      context.tr('myActivityEmpty'),
-                      storageKey: 'history',
-                    ),
-                  ],
+              : _activityList(
+                  _rows,
+                  context.tr('myActivityEmpty'),
+                  storageKey: '$_owned:$_activityState',
                 ),
         ),
       ],
@@ -8821,7 +8832,7 @@ class _MyActivitiesPageState extends State<MyActivitiesPage>
     bool isOrganizer = false,
   }) {
     return RefreshIndicator(
-      onRefresh: _reload,
+      onRefresh: _refresh,
       child: NotificationListener<ScrollNotification>(
         onNotification: (notification) {
           if (notification.metrics.extentAfter < 400 && !_failed) _load();
@@ -8843,7 +8854,7 @@ class _MyActivitiesPageState extends State<MyActivitiesPage>
                 return const Center(child: CircularProgressIndicator());
               return Center(
                 child: TextButton(
-                  onPressed: () => _load(),
+                  onPressed: _failed ? _refresh : _load,
                   child: Text(
                     context.tr(_failed ? 'refresh' : 'myActivityLoadMore'),
                   ),
@@ -8860,6 +8871,7 @@ class _MyActivitiesPageState extends State<MyActivitiesPage>
             final isPast =
                 row['event_status'] == 'completed' ||
                 (endsAt != null && !endsAt.isAfter(DateTime.now()));
+            final cancelled = row['event_status'] == 'cancelled';
             final price = (row['price_amount'] as num?)?.toInt() ?? 0;
             return Card(
               child: ListTile(
@@ -8872,16 +8884,38 @@ class _MyActivitiesPageState extends State<MyActivitiesPage>
                   ),
                 ),
                 title: Text(
-                  '${row['event_status'] == 'cancelled'
-                      ? '${context.tr('eventCancelled')} · '
-                      : isPast
-                      ? '${context.tr('pastActivity')} · '
-                      : ''}${activityText(context, row, 'title', '${row['title'] ?? ''}')}',
+                  activityText(context, row, 'title', '${row['title'] ?? ''}'),
                   style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
                 subtitle: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (cancelled || isPast)
+                      Chip(
+                        avatar: Icon(
+                          cancelled
+                              ? Icons.cancel_outlined
+                              : Icons.event_available_outlined,
+                          color: cancelled
+                              ? Colors.red.shade900
+                              : Colors.blueGrey.shade900,
+                          size: 16,
+                        ),
+                        label: Text(
+                          context.tr(
+                            cancelled ? 'eventCancelled' : 'pastActivity',
+                          ),
+                          style: TextStyle(
+                            color: cancelled
+                                ? Colors.red.shade900
+                                : Colors.blueGrey.shade900,
+                          ),
+                        ),
+                        backgroundColor: cancelled
+                            ? Colors.red.shade50
+                            : Colors.blueGrey.shade50,
+                        visualDensity: VisualDensity.compact,
+                      ),
                     ActivityListTags(
                       data: row,
                       category: row['category_name'] as String? ?? '',
@@ -9062,11 +9096,13 @@ class _MyActivityRecordPageState extends State<_MyActivityRecordPage> {
               spacing: 12,
               runSpacing: 12,
               children: [
-                FeedbackActionCard(
-                  icon: Icons.copy_outlined,
-                  label: context.tr('publishSimilar'),
-                  onTap: () => _openSimilarEvent(context, '${activity['id']}'),
-                ),
+                if (activityEnded || activity['event_status'] == 'cancelled')
+                  FeedbackActionCard(
+                    icon: Icons.copy_outlined,
+                    label: context.tr('publishSimilar'),
+                    onTap: () =>
+                        _openSimilarEvent(context, '${activity['id']}'),
+                  ),
                 if (activity['event_status'] != 'cancelled' && !activityEnded)
                   FeedbackActionCard(
                     icon: Icons.event_busy_outlined,
@@ -9137,9 +9173,10 @@ class _EventCoverReviewCardState extends State<_EventCoverReviewCard> {
         imageQuality: 92,
       );
       if (picked == null || !mounted) return;
-      if (await picked.length() > 128 * 1024 * 1024) {
-        throw const FormatException('largePhotoProcessingFailed');
-      }
+      await validatePickedImage(
+        picked,
+        allowHeic: !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS,
+      );
       if (!mounted) return;
       final webLayout = webCropperLayout(context);
       final cropped = await ImageCropper().cropImage(

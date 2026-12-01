@@ -1,22 +1,46 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AdminDialogContext } from './admin-dialog-context'
 
+async function matchesImageFile(file, accept) {
+  const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer())
+  const has = (offset, signature) => signature.every((byte, index) => bytes[offset + index] === byte)
+  const type = has(0, [255, 216, 255]) ? 'image/jpeg'
+    : has(0, [137, 80, 78, 71, 13, 10, 26, 10]) ? 'image/png'
+    : has(0, [82, 73, 70, 70]) && has(8, [87, 69, 66, 80]) ? 'image/webp'
+    : null
+  return type && (!file.type || file.type === type) && accept.split(',').includes(type)
+}
+
 export function FilePicker({ buttonText = '选择图片', label = '选择图片文件', onChange, ...props }) {
   const input = useRef(null)
   const [name, setName] = useState('')
+  const [error, setError] = useState('')
   useEffect(() => {
     const form = input.current?.form
-    const reset = () => setName('')
+    const reset = () => { setName(''); setError(''); input.current?.setCustomValidity('') }
     form?.addEventListener('reset', reset)
     return () => form?.removeEventListener('reset', reset)
   }, [])
   return <div className={`file-picker ${props.disabled ? 'is-disabled' : ''}`}>
-    <input {...props} ref={input} type="file" aria-label={label} onChange={(event) => {
-      setName(Array.from(event.target.files || []).map((file) => file.name).join('、'))
+    <input {...props} ref={input} type="file" aria-label={label} onChange={async (event) => {
+      const control = event.target
+      const selection = control.files
+      const files = Array.from(selection || [])
+      control.setCustomValidity('正在验证图片类型，请稍候。')
+      setError('')
+      const valid = await Promise.all(files.map((file) => matchesImageFile(file, props.accept ?? ''))).catch(() => [])
+      if (control.files !== selection) return
+      if (valid.length !== files.length || valid.some((result) => !result)) {
+        control.value = ''
+        setError('文件类型不符。请选择此处支持的静态图片。')
+      }
+      control.setCustomValidity('')
+      setName(Array.from(control.files || []).map((file) => file.name).join('、'))
       onChange?.(event)
     }} />
     <span className="file-picker-button" aria-hidden="true">{buttonText}</span>
     <span className="file-picker-name" title={name} aria-live="polite">{name || '尚未选择文件'}</span>
+    {error && <span className="dialog-status" role="alert">{error}</span>}
   </div>
 }
 

@@ -2500,3 +2500,49 @@ dialog.avatar-crop-dialog {
   background: white;
   transform: rotate(-12deg);
 }
+.my-activity-roles {
+  position: sticky;
+  top: var(--my-activity-sticky-top, 0px);
+  z-index: 3;
+  padding: .6rem 0;
+  background: var(--paper);
+}
+.library-state.activity-ended { background: #e6eef6; color: #233f5b; }
+.library-state.activity-cancelled { background: #fbe5e8; color: #901e35; }
+.organizer-management { scroll-margin-top: 9rem; margin-top: 1.5rem; }
+.organizer-confirmation, .organizer-roster-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: .85rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+}
+.organizer-confirmation { background: #eef6ff; }
+.organizer-confirmation h3, .organizer-roster-row p { margin: 0; }
+.organizer-edit { margin: 1rem 0; }
+.organizer-edit summary { cursor: pointer; font-weight: 650; }
+.organizer-roster {
+  list-style: none;
+  display: grid;
+  gap: .6rem;
+  padding: 0;
+}
+.organizer-roster-copy { min-width: 0; overflow-wrap: anywhere; }
+.organizer-roster-copy p { margin-top: .35rem; }
+.organizer-danger { padding-top: 1.15rem; margin-top: 1.15rem; border-top: 1px solid var(--line); }
+.button.activity-danger-button { color: #fff; border-color: #a72539; background: #a72539; }
+.button.activity-danger-button:hover { background: #831a2a; }
+.recap-photo-previews, .system-avatar-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: .75rem;
+  margin-top: .85rem;
+}
+.recap-photo-preview { margin: 0; }
+.recap-photo-preview img { display: block; width: 100%; border-radius: .75rem; }
+.system-avatar-choice { display: grid; gap: .35rem; justify-items: center; white-space: normal; }
+.system-avatar-choice .account-avatar { width: 48px; height: 48px; }
+.system-avatar-choice[aria-pressed="true"] { outline: 2px solid var(--blue); }

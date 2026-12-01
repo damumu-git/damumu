@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zaihandazi/auth.dart';
 import 'package:zaihandazi/main.dart';
 
 EventItem event({DateTime? start, DateTime? end}) => EventItem(
@@ -19,6 +20,10 @@ EventItem event({DateTime? start, DateTime? end}) => EventItem(
 );
 
 void main() {
+  late AuthController auth;
+  setUp(() => auth = AuthController());
+  tearDown(() => auth.dispose());
+
   test('expiry uses the end time; ongoing and undated events are not past', () {
     final now = DateTime.now();
     expect(event(end: now.subtract(const Duration(seconds: 1))).isPast, isTrue);
@@ -33,29 +38,24 @@ void main() {
     expect(event().isPast, isFalse);
   });
 
-  testWidgets('past card is labelled and detail cannot accept registration', (
+  testWidgets('ended detail is labelled and cannot accept registration', (
     tester,
   ) async {
     final past = event(end: DateTime.utc(2020));
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: EventCard(event: past, onTap: () {}),
-        ),
-      ),
-    );
-    expect(find.text('Past event'), findsOneWidget);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: EventDetailPage(
-          event: past,
-          onChanged: () {},
-          onOpenMyActivities: () {},
+        home: AuthScope(
+          controller: auth,
+          child: EventDetailPage(
+            event: past,
+            onChanged: () {},
+            onOpenMyActivities: () {},
+          ),
         ),
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Past event'), findsWidgets);
+    expect(find.text('Activity ended'), findsWidgets);
     final button = tester.widget<FilledButton>(find.byType(FilledButton));
     expect(button.onPressed, isNull);
     expect(find.text('立即参加'), findsNothing);
@@ -64,17 +64,20 @@ void main() {
   testWidgets('ongoing card does not display past badge', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: EventCard(
-            event: event(
-              start: DateTime.now().subtract(const Duration(hours: 1)),
-              end: DateTime.now().add(const Duration(hours: 1)),
+        home: AuthScope(
+          controller: auth,
+          child: Scaffold(
+            body: EventCard(
+              event: event(
+                start: DateTime.now().subtract(const Duration(hours: 1)),
+                end: DateTime.now().add(const Duration(hours: 1)),
+              ),
+              onTap: () {},
             ),
-            onTap: () {},
           ),
         ),
       ),
     );
-    expect(find.text('Past event'), findsNothing);
+    expect(find.text('Activity ended'), findsNothing);
   });
 }

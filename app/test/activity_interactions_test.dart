@@ -62,14 +62,16 @@ void main() {
     final response = Completer<http.Response>();
     var requests = 0;
     final activities = jsonEncode({
-      'data': [
-        for (var i = 0; i < 35; i++)
-          {
-            'id': 'activity-$i',
-            'title': 'Activity $i',
-            'event_status': 'published',
-          },
-      ],
+      'data': {
+        'items': [
+          for (var i = 0; i < 35; i++)
+            {
+              'id': 'activity-$i',
+              'title': 'Activity $i',
+              'event_status': 'published',
+            },
+        ],
+      },
     });
     final client = MockClient((_) async {
       if (++requests == 1) return jsonResponse(activities, 200);
@@ -80,7 +82,7 @@ void main() {
         const DaziApp(home: MyActivitiesPage(token: 'token')),
       );
       await tester.pumpAndSettle();
-      final list = find.byKey(const PageStorageKey('current'));
+      final list = find.byType(ListView);
       await tester.drag(list, const Offset(0, -700));
       await tester.pumpAndSettle();
       final scrollable = find.descendant(
@@ -153,18 +155,20 @@ void main() {
         if (request.url.path.endsWith('/activities')) {
           return jsonResponse(
             jsonEncode({
-              'data': [
-                {
-                  'id': 'event-uuid',
-                  'title': 'Test activity',
-                  'member_role': 'organizer',
-                  'event_status': cancelled ? 'cancelled' : 'published',
-                  'membership_status': 'approved',
-                  'city_code': 'Seoul',
-                  'district_code': 'Central',
-                  'cancellation_reason': cancelled ? '天气原因' : null,
-                },
-              ],
+              'data': {
+                'items': [
+                  {
+                    'id': 'event-uuid',
+                    'title': 'Test activity',
+                    'member_role': 'organizer',
+                    'event_status': cancelled ? 'cancelled' : 'published',
+                    'membership_status': 'approved',
+                    'city_code': 'Seoul',
+                    'district_code': 'Central',
+                    'cancellation_reason': cancelled ? '天气原因' : null,
+                  },
+                ],
+              },
             }),
             200,
           );
@@ -175,6 +179,8 @@ void main() {
         await tester.pumpWidget(
           const DaziApp(home: MyActivitiesPage(token: 'test-token')),
         );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('我发起的'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('活动管理'));
         await tester.pumpAndSettle();
@@ -199,7 +205,8 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('历史'));
         await tester.pumpAndSettle();
-        expect(find.text('活动取消 · Test activity'), findsOneWidget);
+        expect(find.text('活动取消'), findsOneWidget);
+        expect(find.text('Test activity'), findsOneWidget);
       }, () => client);
     },
   );
@@ -227,7 +234,9 @@ void main() {
         (request) async => jsonResponse(
           jsonEncode({
             'data': request.url.path.endsWith('/activities')
-                ? [row]
+                ? {
+                    'items': [row],
+                  }
                 : {'item': row, 'members': []},
           }),
           200,
@@ -235,9 +244,9 @@ void main() {
       );
       await http.runWithClient(() async {
         await tester.pumpWidget(
-          AuthScope(
-            controller: auth,
-            child: const DaziApp(home: MyActivitiesPage(token: 'token')),
+          DaziApp(
+            authController: auth,
+            home: const MyActivitiesPage(token: 'token'),
           ),
         );
         await tester.pumpAndSettle();

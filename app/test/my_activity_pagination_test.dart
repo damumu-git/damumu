@@ -50,6 +50,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(requests.length, 1);
+      expect(requests.first.queryParameters['owned'], 'false');
       await tester.drag(find.byType(ListView).first, const Offset(0, -6000));
       await tester.pumpAndSettle();
       expect(
@@ -63,6 +64,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(requests.last.queryParameters['q'], 'needle');
       expect(requests.last.queryParameters['cursor'], isNull);
+      await tester.tap(find.text('我发起的'));
+      await tester.pumpAndSettle();
+      expect(requests.last.queryParameters['owned'], 'true');
+      expect(requests.last.queryParameters['cursor'], isNull);
+      expect(find.text('待评价'), findsNothing);
+      await tester.tap(find.text('历史'));
+      await tester.pumpAndSettle();
+      expect(requests.last.queryParameters['eventState'], 'history');
       await tester.pumpWidget(const SizedBox.shrink());
     }, () => client);
   });

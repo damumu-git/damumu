@@ -692,6 +692,7 @@ public static class EventEndpoints
                        em.party_size, em.application_note, em.share_contact,
                        em.rejection_reason, em.reviewed_at, em.joined_at, em.checked_in_at,
                        em.created_at,
+                       member_level(em.user_id) AS member_level,
                        up.nickname, COALESCE(member_avatar.image_url, up.avatar_url) AS avatar_url, COALESCE(ts.score, 0) AS trust_score,
                        (SELECT count(*) FROM endorsement en WHERE en.target_user_id=em.user_id) AS like_count,
                        member_risk.category_code AS member_risk_tag

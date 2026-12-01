@@ -1,3 +1,5 @@
+import { imageAccept, validateImageFile } from "/image-file.js";
+
 const pageSize = 50;
 const historyEdge = 64;
 export const conversationRoute = /^\/messages\/([0-9a-f-]{36})$/i;
@@ -522,24 +524,20 @@ export function createChatPage({
       addMenu.hidden = true;
       const cameraInput = node("input");
       cameraInput.type = "file";
-      cameraInput.accept = "image/*";
+      cameraInput.accept = imageAccept;
       cameraInput.capture = "environment";
       cameraInput.hidden = true;
       const galleryInput = node("input");
       galleryInput.type = "file";
-      galleryInput.accept = "image/*";
+      galleryInput.accept = imageAccept;
       galleryInput.hidden = true;
       async function uploadImage(input) {
         const file = input.files?.[0];
         if (!file) return;
-        if (file.size > 10 * 1024 * 1024) {
-          feedback.textContent = "图片不能超过 10 MB。";
-          input.value = "";
-          return;
-        }
-        const data = new FormData();
-        data.append("image", file);
         try {
+          const type = await validateImageFile(file, 1500 * 1024);
+          const data = new FormData();
+          data.append("image", new File([file], file.name, { type }));
           const uploaded = await request(base + "/media", { auth: true, data });
           const message = await request(base + "/messages", { auth: true, data: {
             messageType: "image", body: "", mediaAssetId: uploaded.mediaAssetId,

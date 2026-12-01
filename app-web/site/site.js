@@ -10,6 +10,7 @@ import { createDirectContact } from "/direct-contact.js";
 import { createFriends } from "/friends.js";
 import { createActivitySeries } from "/activity-series.js";
 import { installSelectMenus } from "/select-menu.js";
+import { imageAccept, validateImageFile } from "/image-file.js";
 const apiRoot = "https://api.damumu.com";
 const appStoreLinks = [
   { label: "App Store", url: "" },
@@ -396,7 +397,11 @@ function libraryRow(item, { href, categoryName, state, summary, action }) {
   const body = node("div", null, "library-body");
   const labels = node("div", null, "library-labels");
   appendActivityLabels(labels, item, categoryName);
-  if (state) labels.append(node("span", state, "library-state"));
+  const lifecycle = libraryEventState(item);
+  if (lifecycle === "活动取消" || lifecycle === "活动结束")
+    labels.append(node("span", lifecycle, "library-state " +
+      (lifecycle === "活动取消" ? "activity-cancelled" : "activity-ended")));
+  if (state && state !== lifecycle) labels.append(node("span", state, "library-state"));
   const details = [item.starts_at && time(item.starts_at), area(item), participationLabel(item)].filter(Boolean);
   body.append(node("h3", item.title));
   if (labels.childElementCount) body.prepend(labels);
@@ -413,10 +418,16 @@ function libraryRow(item, { href, categoryName, state, summary, action }) {
 
 function libraryEventState(item, now = Date.now()) {
   const status = item.event_status ?? item.status;
-  if (status === "cancelled") return "已取消";
-  if (status === "completed" || Date.parse(item.ends_at) <= now) return "已结束";
+  if (status === "cancelled") return "活动取消";
+  if (status === "completed" || Date.parse(item.ends_at) <= now) return "活动结束";
   if (status === "full") return "已满员";
   return "";
+}
+
+function activityHasEnded(item, schedules, now = Date.now()) {
+  const scheduled = (schedules ?? []).filter((entry) => entry.status === "scheduled");
+  return (item.event_status ?? item.status) === "completed" ||
+    (scheduled.length > 0 && scheduled.every((entry) => Date.parse(entry.ends_at) <= now));
 }
 
 function eventLink(id) {
@@ -851,7 +862,11 @@ async function renderActivity(id, deferred) {
       facts.append(row);
     };
     addFact("分类", item.category_name);
-    if (item.confirmed_at) addFact("活动状态", "已确定 · 将按计划开展");
+    const ended = activityHasEnded(item, schedules);
+    if (item.status === "cancelled" || ended) {
+      addFact("活动状态", node("span", item.status === "cancelled" ? "活动取消" : "活动结束",
+        "library-state " + (item.status === "cancelled" ? "activity-cancelled" : "activity-ended")));
+    } else if (item.confirmed_at) addFact("活动状态", "已确定 · 将按计划开展");
     addFact("时间", [starts, ends].filter(Boolean).join(" 至 "));
     addFact("地区", area(item));
     addFact("人均费用", cost(item));
@@ -871,6 +886,8 @@ async function renderActivity(id, deferred) {
     identity.append(organizerAvatar, memberName(organizer, item.organizer_level), memberBadge(item.organizer_level));
     addFact("组织者", identity);
     details.append(node("h2", "活动信息"), facts);
+    if (item.status === "cancelled" && item.cancellation_reason)
+      details.append(node("p", "取消原因：" + item.cancellation_reason, "notice"));
     const membership = item.viewer_membership_status;
     const owns = session?.user.id === item.organizer_user_id;
     const approved = ["approved", "attended"].includes(membership);
@@ -930,25 +947,7 @@ async function renderActivity(id, deferred) {
       participation.append(
         node("p", labels[membership] ?? "已有报名记录", "meta"),
       );
-    const active =
-      ["published", "full"].includes(item.status) &&
-      (!schedule?.ends_at || Date.parse(schedule.ends_at) > Date.now());
-    if (owns) {
-      const confirmation = button(item.confirmed_at ? "取消已确定状态" : "标记为已确定", async (event) => {
-        const control = event.currentTarget;
-        control.disabled = true;
-        try {
-          await request("/events/" + encodeURIComponent(id) + "/confirmation", {
-            method: "PUT", auth: true, data: { confirmed: !item.confirmed_at },
-          });
-          await showActivity(id, content);
-        } catch (error) {
-          showError(content, error);
-          control.disabled = false;
-        }
-      }, "button primary");
-      actions.append(activityAction(confirmation, "manage"));
-    }
+    const active = ["published", "full"].includes(item.status) && !ended;
     if (active && !owns && (!membership || membership === "withdrawn")) {
       const join = button(
         item.approval_mode === "manual" ? "申请参加" : "报名参加",
@@ -1011,41 +1010,14 @@ async function renderActivity(id, deferred) {
       roster.append(list.children.length ? list : node("p", "暂无参与人。", "meta"));
       participation.append(roster);
     }
-    if (owns) {
-      const management = node("section", null, "inline-member-management");
-      management.append(node("h3", item.approval_mode === "manual" ? "加入申请" : "当前报名成员"));
-      const memberList = node("div", null, "inline-member-list");
-      management.append(memberList);
-      participation.append(management);
-      request("/events/" + encodeURIComponent(id) + "/members", { auth: true })
-        .then((rows) => {
-          memberList.replaceChildren();
-          const visibleRows = rows.filter((entry) => entry.user_id !== session.user.id &&
-            (item.approval_mode === "manual" || ["approved", "attended"].includes(entry.status)));
-          for (const member of visibleRows) {
-            const row = node("div", null, "inline-member-row");
-            const person = actionLink("", "/people/" + encodeURIComponent(member.user_id));
-            person.append(memberName(member.nickname || "搭木木用户", member.member_level), memberBadge(member.member_level));
-            row.append(person, node("p", [membershipLabel(member.status), member.application_note].filter(Boolean).join(" · "), "meta"));
-            if (item.approval_mode === "manual" && ["applied", "waitlisted"].includes(member.status)) {
-              const controls = node("div", null, "detail-actions");
-              const decide = async (approved) => {
-                await request("/events/" + encodeURIComponent(id) + "/members/" + encodeURIComponent(member.user_id) +
-                  (approved ? "/approve" : "/reject"), { auth: true, data: approved ? undefined : { reason: "组织者未通过申请" } });
-                await showActivity(id, content);
-              };
-              controls.append(button("同意加入", () => decide(true), "button primary"), button("取消", () => decide(false)));
-              row.append(controls);
-            }
-            memberList.append(row);
-          }
-          if (!memberList.children.length) memberList.append(node("p", "暂无报名成员。", "meta"));
-        })
-        .catch((error) => showError(memberList, error));
-    }
     layout.append(participation);
-    if (deferred) await activitySeries.activityLinks(id, participation, true);
-    else activitySeries.activityLinks(id, participation);
+    const links = activitySeries.activityLinks(id, participation, deferred);
+    if (owns) {
+      const story = await links;
+      await appendOrganizerManagement({ id, item, schedules, active, ended, content, seriesId: story?.series_id });
+      if (!deferred && location.hash === '#organizer-management')
+        $('#organizer-management', content)?.scrollIntoView();
+    } else if (deferred) await links;
     return content;
   } catch (error) {
     if (deferred) throw error;
@@ -1080,7 +1052,33 @@ async function showMine() {
   const content = show("我的活动", "workspace-page library-page");
   const marker = dialogRequest;
   const params = new URLSearchParams(location.search);
-  const statuses = { all: "全部", upcoming: "进行中与待开始", ended: "已结束", cancelled: "已取消" };
+  const owned = params.get("role") === "hosted";
+  const controls = node("div", null, "my-activity-controls");
+  const roles = node("nav", null, "discover-feed-tabs my-activity-roles");
+  roles.setAttribute("aria-label", "我的活动类型");
+  for (const [value, label] of [["joined", "我报名的"], ["hosted", "我发起的"]]) {
+    const next = new URLSearchParams(params);
+    next.set("role", value);
+    if (value === "hosted" && next.get("status") === "feedback") next.delete("status");
+    const link = actionLink(label, "/me/activities?" + next, "discover-feed-tab");
+    if ((value === "hosted") === owned) link.setAttribute("aria-current", "page");
+    roles.append(link);
+  }
+  content.append(roles, controls);
+  const masthead = $(".masthead");
+  if (masthead) {
+    const followHeader = () => roles.style.setProperty("--my-activity-sticky-top", masthead.offsetHeight + "px");
+    followHeader();
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(followHeader);
+      observer.observe(masthead);
+      window.addEventListener("pagehide", (event) => {
+        if (!event.persisted) observer.disconnect();
+      });
+    }
+  }
+  const statuses = { all: "全部", upcoming: "进行中与待开始",
+    ...(!owned ? { feedback: "待评价" } : {}), ended: "活动结束", cancelled: "活动取消" };
   const state = Object.hasOwn(statuses, params.get("status")) ? params.get("status") : "all";
   const query = params.get("q") || "";
   const search = node("form", null, "my-activity-search");
@@ -1098,16 +1096,16 @@ async function showMine() {
   search.append(label, submit);
   search.addEventListener("submit", (event) => {
     event.preventDefault();
-    const next = new URLSearchParams();
+    const next = new URLSearchParams({ role: owned ? "hosted" : "joined" });
     if (state !== "all") next.set("status", state);
     if (input.value.trim()) next.set("q", input.value.trim());
     location.assign("/me/activities" + (next.size ? "?" + next : ""));
   });
-  content.append(search);
+  controls.append(search);
   const filters = node("nav", null, "activity-status-filters");
   filters.setAttribute("aria-label", "活动状态");
   for (const [value, title] of Object.entries(statuses)) {
-    const next = new URLSearchParams();
+    const next = new URLSearchParams({ role: owned ? "hosted" : "joined" });
     if (value !== "all") next.set("status", value);
     if (query) next.set("q", query);
     const link = actionLink(title, "/me/activities" + (next.size ? "?" + next : ""),
@@ -1115,57 +1113,56 @@ async function showMine() {
     if (value === state) link.setAttribute("aria-current", "page");
     filters.append(link);
   }
-  content.append(filters);
-  for (const owned of [false, true]) {
-    const section = node("section", null, "library-section");
-    const list = node("ul", null, "library-list");
-    section.append(node("h2", owned ? "我发起的" : "我报名的"), list);
-    content.append(section);
-    let cursor = null;
-    let busy = false;
-    let hasMore = true;
-    const more = button("加载更多", load, "button ghost");
-    section.append(more);
-    async function load() {
-      if (busy || !hasMore || marker !== dialogRequest) return;
-      busy = true;
-      more.disabled = true;
-      more.textContent = "正在加载…";
-      $(".form-error", section)?.remove();
-      try {
-        const parameters = new URLSearchParams({ limit: "20", owned: String(owned), eventState: state });
-        if (query) parameters.set("q", query);
-        if (cursor) parameters.set("cursor", cursor);
-        const result = await request("/me/activities?" + parameters, { auth: true });
-        if (marker !== dialogRequest) return;
-        for (const item of result.items) {
-          const status = [libraryEventState(item), !owned && (item.withdrawal_reason === "schedule_conflict"
-            ? "行程冲突 · 已自动撤回" : membershipLabel(item.membership_status))].filter(Boolean).join(" · ");
-          list.append(libraryRow(item, {
-            href: eventLink(item.id), categoryName: item.category_name, state: status,
-            action: owned ? actionLink("管理活动", "/organizer/activities/" + item.id) : null,
-          }));
-        }
-        cursor = result.nextCursor;
-        hasMore = result.hasMore && Boolean(cursor);
-        more.hidden = !hasMore;
-        if (!list.children.length) list.append(node("li", "暂无记录。", "meta"));
-      } catch (error) {
-        showError(section, error);
-      } finally {
-        busy = false;
-        more.disabled = false;
-        more.textContent = "加载更多";
+  controls.append(filters);
+  const section = node("section", null, "library-section");
+  const list = node("ul", null, "library-list");
+  section.append(node("h2", owned ? "我发起的" : "我报名的"), list);
+  content.append(section);
+  let cursor = null;
+  let busy = false;
+  let hasMore = true;
+  const more = button("加载更多", load, "button ghost");
+  section.append(more);
+  async function load() {
+    if (busy || !hasMore || marker !== dialogRequest) return;
+    busy = true;
+    more.disabled = true;
+    more.textContent = "正在加载…";
+    $(".form-error", section)?.remove();
+    try {
+      const parameters = new URLSearchParams({ limit: "20", owned: String(owned), eventState: state });
+      if (query) parameters.set("q", query);
+      if (cursor) parameters.set("cursor", cursor);
+      const result = await request("/me/activities?" + parameters, { auth: true });
+      if (marker !== dialogRequest) return;
+      for (const item of result.items) {
+        const status = owned ? libraryEventState(item) : item.withdrawal_reason === "schedule_conflict"
+          ? "行程冲突 · 已自动撤回" : membershipLabel(item.membership_status);
+        list.append(libraryRow(item, {
+          href: eventLink(item.id), categoryName: item.category_name, state: status,
+          action: owned ? actionLink("管理活动", eventLink(item.id) + "#organizer-management") : null,
+        }));
       }
+      cursor = result.nextCursor;
+      hasMore = result.hasMore && Boolean(cursor);
+      more.hidden = !hasMore;
+      if (!list.children.length) list.append(node("li", "暂无记录。", "meta"));
+    } catch (error) {
+      showError(section, error);
+    } finally {
+      busy = false;
+      more.disabled = false;
+      more.textContent = "加载更多";
     }
-    await load();
   }
+  await load();
 }
 
 async function prepareCover(file) {
   if (!file?.size) return null;
   if (file.size > 15 * 1024 * 1024)
     throw new Error("请选择小于 15 MB 的图片。");
+  await validateImageFile(file);
   const bitmap = await createImageBitmap(file);
   const canvas = node("canvas");
   canvas.width = 1280;
@@ -1200,11 +1197,20 @@ async function prepareCover(file) {
   return form;
 }
 
-async function uploadCover(file) {
-  const form = await prepareCover(file);
-  if (!form) return null;
+async function sendCover(form) {
   return (await request("/events/covers", { auth: true, data: form }))
     .coverMediaId;
+}
+
+async function uploadCover(file) {
+  const form = await prepareCover(file);
+  return form ? sendCover(form) : null;
+}
+
+function uploadRecapPhoto(jpeg) {
+  const form = new FormData();
+  form.append("cover", jpeg, "recap.jpg");
+  return sendCover(form);
 }
 
 function showPublish(template, seriesId) {
@@ -1472,104 +1478,112 @@ function membershipLabel(value) {
   );
 }
 
-async function showOrganizer(id, previous) {
-  if (previous) return refreshCurrentPage(previous, () => renderOrganizer(id, true));
-  return renderOrganizer(id, false);
-}
-
-async function renderOrganizer(id, deferred) {
-  const content = show("组织者工作台", "workspace-page", false, deferred);
-  const marker = dialogRequest;
+async function appendOrganizerManagement({ id, item, schedules, active, ended, content, seriesId }) {
   const base = "/events/" + encodeURIComponent(id);
+  const management = node("section", null, "activity-section organizer-management");
+  management.id = "organizer-management";
+  management.append(node("h2", "组织者管理"));
+  content.append(management);
+  const refresh = () => showActivity(id, content);
+  const withButton = (action) => async (event) => {
+    const trigger = event.currentTarget;
+    trigger.disabled = true;
+    try {
+      await action();
+      await refresh();
+    } catch (error) {
+      showError(management, error);
+    } finally {
+      trigger.disabled = false;
+    }
+  };
+
+  if (active) {
+    const confirmation = node("section", null, "organizer-confirmation");
+    const copy = node("div");
+    copy.append(node("h3", item.confirmed_at ? "活动已确定举行" : "确认活动将按计划举行"),
+      node("p", item.confirmed_at ? "参与者可以看到「已确定」状态。" : "确认后，参与者会看到「已确定」状态。", "meta"));
+    confirmation.append(copy, button(item.confirmed_at ? "撤回举行确认" : "确认举行",
+      withButton(() => request(base + "/confirmation", {
+        method: "PUT", auth: true, data: { confirmed: !item.confirmed_at },
+      })), item.confirmed_at ? "button ghost" : "button primary"));
+    management.append(confirmation);
+
+    const edit = node("details", null, "organizer-edit");
+    edit.append(node("summary", "修改活动名称和介绍"));
+    const form = node("form", null, "form");
+    form.innerHTML = '<label>活动名称<input name="title" required maxlength="80"></label><label>活动介绍<textarea name="description" maxlength="3000"></textarea></label><button type="submit" class="button primary">保存文字修改</button>';
+    form.elements.title.value = item.title ?? "";
+    form.elements.description.value = item.description ?? "";
+    edit.append(form);
+    management.append(edit);
+    handleForm(form, edit, async (values) => {
+      await request(base, { auth: true, method: "PATCH", data: {
+        title: values.title.trim(), description: values.description.trim(), rowVersion: item.row_version,
+      } });
+      await refresh();
+    });
+  }
+
+  management.append(node("h3", "报名用户"));
+  const roster = node("ul", null, "organizer-roster");
+  management.append(roster);
   try {
-    const [event, members] = await Promise.all([
-      request(base, { auth: true }),
-      request(base + "/members", { auth: true }),
-    ]);
-    if (marker !== dialogRequest) return;
-    content.append(
-      node("h2", event.item.title),
-      actionLink("查看活动", eventLink(id)),
-      actionLink("编辑活动", "/organizer/activities/" + id + "/edit"),
-      actionLink("活动签到", "/organizer/activities/" + id + "/check-in"),
-    );
-    const list = node("ul", null, "detail-list");
-    for (const member of members.filter(
-      (entry) => entry.user_id !== session.user.id,
-    )) {
-      const row = node("li");
-      row.append(
-        node("strong", member.nickname ?? "搭木木用户"),
-        node(
-          "p",
-          [
-            membershipLabel(member.status),
-            member.party_size + " 人",
-            member.application_note,
-          ]
-            .filter(Boolean)
-            .join(" · "),
-          "meta",
-        ),
-      );
-      if (["applied", "waitlisted"].includes(member.status)) {
-        const actions = node("div", null, "detail-actions");
-        async function review(approved, reason) {
-          await request(
-            base +
-              "/members/" +
-              encodeURIComponent(member.user_id) +
-              (approved ? "/approve" : "/reject"),
-            {
-              method: "POST",
-              auth: true,
-              data: approved ? undefined : { reason },
-            },
-          );
-          await showOrganizer(id, content);
-        }
-        actions.append(
-          button(
-            "通过",
-            async (event) => {
-              const trigger = event.currentTarget;
-              trigger.disabled = true;
-              try {
-                await review(true);
-              } catch (error) {
-                showError(content, error);
-              } finally {
-                trigger.disabled = false;
-              }
-            },
-            "button primary",
-          ),
-          button("拒绝", () =>
-            reasonDialog("拒绝报名", (reason) => review(false, reason)),
-          ),
-        );
-        row.append(actions);
+    const rows = await request(base + "/members", { auth: true });
+    const allowAttendance = ["published", "full", "completed"].includes(item.status);
+    const now = Date.now();
+    const checkInOpen = allowAttendance && (schedules ?? []).some((schedule) =>
+      schedule.status === "scheduled" &&
+      now >= (Date.parse(schedule.check_in_opens_at) || Date.parse(schedule.starts_at) - 3600000) &&
+      now <= (Date.parse(schedule.check_in_closes_at) || Date.parse(schedule.ends_at) + 86400000));
+    for (const member of rows.filter((entry) => entry.member_role !== "organizer")) {
+      const row = node("li", null, "organizer-roster-row");
+      const identity = node("div", null, "organizer-roster-copy");
+      const person = actionLink("", "/people/" + encodeURIComponent(member.user_id), "event-participant");
+      const avatar = node("span", null, "account-avatar");
+      avatar.setAttribute("aria-hidden", "true");
+      renderAvatar(avatar, { nickname: member.nickname, avatarImageUrl: member.avatar_url });
+      person.append(avatar, memberName(member.nickname || "搭木木用户", member.member_level), memberBadge(member.member_level));
+      const status = member.status === "attended" ? "已确认到场" : membershipLabel(member.status);
+      identity.append(person, node("p", [`报名 ${member.party_size ?? 1} 人`, status, member.application_note].filter(Boolean).join(" · "), "meta"));
+      row.append(identity);
+      const controls = node("div", null, "detail-actions");
+      const memberEndpoint = base + "/members/" + encodeURIComponent(member.user_id);
+      if (active && ["applied", "waitlisted"].includes(member.status)) {
+        controls.append(button("同意加入", withButton(() => request(memberEndpoint + "/approve", {
+          auth: true, method: "POST",
+        })), "button primary"), button("拒绝", () => reasonDialog("拒绝报名", async (reason) => {
+          await request(memberEndpoint + "/reject", { auth: true, data: { reason } });
+          await refresh();
+        })));
+      } else if (allowAttendance && member.status === "approved") {
+        const attend = button("确认到场", withButton(() => request(memberEndpoint + "/check-in", {
+          auth: true, method: "POST",
+        })), "button ghost");
+        attend.disabled = !checkInOpen;
+        controls.append(attend);
+        if (!checkInOpen) controls.append(node("small", "当前不在签到时段", "meta"));
       }
-      list.append(row);
+      if (controls.childElementCount) row.append(controls);
+      roster.append(row);
     }
-    content.append(
-      node("h2", "报名名单"),
-      list.children.length ? list : node("p", "还没有人报名。", "meta"),
-    );
-    if (["published", "full"].includes(event.item.status)) {
-      content.append(
-        button("取消活动", () =>
-          reasonDialog("取消活动", async (reason) => {
-            await request(base + "/cancel", { auth: true, data: { reason } });
-            await showOrganizer(id, content);
-          }),
-        ),
-      );
-    }
-    return content;
+    if (!roster.childElementCount) roster.append(node("li", "暂无报名用户。", "meta"));
   } catch (error) {
-    if (deferred) throw error;
-    if (marker === dialogRequest) showError(content, error);
+    showError(management, error);
+  }
+
+  if (ended || item.status === "cancelled") {
+    const query = new URLSearchParams({ copy: id });
+    if (seriesId) query.set("series", seriesId);
+    management.append(actionLink("复办活动", "/activities/new?" + query));
+  }
+  if (active) {
+    const danger = node("div", null, "organizer-danger");
+    danger.append(button("取消活动", () => reasonDialog("取消活动", async (reason) => {
+      await request(base + "/cancel", { auth: true, data: { reason } });
+      await refresh();
+    }), "button activity-danger-button"));
+    management.append(danger);
   }
 }
 
@@ -1582,61 +1596,32 @@ function reasonDialog(title, action) {
   handleForm(form, content, (values) => action(values.reason.trim()));
 }
 
-async function showEdit(id) {
-  const content = show("编辑活动", "editor-page");
-  const marker = dialogRequest;
-  const base = "/events/" + encodeURIComponent(id);
-  try {
-    const { item } = await request(base, { auth: true });
-    if (marker !== dialogRequest) return;
-    if (item.organizer_user_id !== session.user.id)
-      throw new Error("只有组织者可以编辑。");
-    const form = node("form", null, "form");
-    form.innerHTML =
-      '<label>活动名称<input name="title" required maxlength="80"></label><label>活动介绍（选填）<textarea name="description" maxlength="3000"></textarea></label><button type="submit" class="button primary">保存</button>';
-    form.elements.title.value = item.title ?? "";
-    form.elements.description.value = item.description ?? "";
-    content.append(
-      actionLink("返回工作台", "/organizer/activities/" + id),
-      form,
-    );
-    handleForm(form, content, async (values) => {
-      await request(base, {
-        method: "PATCH",
-        auth: true,
-        data: {
-          title: values.title.trim(),
-          description: values.description.trim(),
-          rowVersion: item.row_version,
-        },
-      });
-      location.assign("/organizer/activities/" + id);
-    });
-  } catch (error) {
-    if (marker === dialogRequest) showError(content, error);
-  }
-}
-async function prepareAvatar(file) {
+async function cropPhoto(file, {
+  width: outputWidth = 512, height: outputHeight = 512,
+  titleText = "裁剪头像", confirmText = "确认并上传", sizeLimit = 1048576,
+} = {}) {
+  await validateImageFile(file, 15 * 1024 * 1024);
   const url = URL.createObjectURL(file);
   try {
     const photo = node("img");
     await new Promise((resolve, reject) => {
       photo.onload = resolve;
-      photo.onerror = () => reject(new Error("浏览器无法读取这张图片，请换一张 JPEG 或 PNG 照片。"));
+      photo.onerror = () => reject(new Error("浏览器无法读取这张图片，请换一张 JPEG、PNG 或 WebP 照片。"));
       photo.src = url;
     });
     const canvas = node("canvas");
-    canvas.width = canvas.height = 512;
+    canvas.width = outputWidth;
+    canvas.height = outputHeight;
     const context = canvas.getContext("2d", { alpha: false });
     if (!context) throw new Error("当前浏览器无法处理头像，请换一个浏览器重试。");
     const { naturalWidth: width, naturalHeight: height } = photo;
     const cropDialog = node("dialog", null, "avatar-crop-dialog");
     cropDialog.setAttribute("aria-labelledby", "avatar-crop-title");
-    const title = node("h2", "裁剪头像");
+    const title = node("h2", titleText);
     title.id = "avatar-crop-title";
     canvas.className = "avatar-crop-preview";
     canvas.setAttribute("role", "img");
-    canvas.setAttribute("aria-label", "头像裁剪预览");
+    canvas.setAttribute("aria-label", "图片裁剪预览");
 
     const controls = node("div", null, "avatar-crop-controls");
     function slider(label, min, max, value) {
@@ -1656,14 +1641,16 @@ async function prepareAvatar(file) {
     const horizontal = slider("左右取景", -1, 1, 0);
     const vertical = slider("上下取景", -1, 1, 0);
     function draw() {
-      const side = Math.min(width, height) / zoom.valueAsNumber;
-      horizontal.disabled = width <= side;
-      vertical.disabled = height <= side;
-      const x = (width - side) * (horizontal.valueAsNumber + 1) / 2;
-      const y = (height - side) * (vertical.valueAsNumber + 1) / 2;
+      const ratio = outputWidth / outputHeight;
+      const cropWidth = Math.min(width, height * ratio) / zoom.valueAsNumber;
+      const cropHeight = cropWidth / ratio;
+      horizontal.disabled = width <= cropWidth;
+      vertical.disabled = height <= cropHeight;
+      const x = (width - cropWidth) * (horizontal.valueAsNumber + 1) / 2;
+      const y = (height - cropHeight) * (vertical.valueAsNumber + 1) / 2;
       context.fillStyle = "#fff";
-      context.fillRect(0, 0, 512, 512);
-      context.drawImage(photo, x, y, side, side, 0, 0, 512, 512);
+      context.fillRect(0, 0, outputWidth, outputHeight);
+      context.drawImage(photo, x, y, cropWidth, cropHeight, 0, 0, outputWidth, outputHeight);
     }
     draw();
 
@@ -1671,7 +1658,7 @@ async function prepareAvatar(file) {
     form.method = "dialog";
     for (const [value, label, style] of [
       ["cancel", "取消", "button ghost"],
-      ["confirm", "确认并上传", "button primary"],
+      ["confirm", confirmText, "button primary"],
     ]) {
       const control = node("button", label, style);
       control.type = "submit";
@@ -1689,8 +1676,8 @@ async function prepareAvatar(file) {
       cropDialog.remove();
     }
     const jpeg = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
-    if (!jpeg || jpeg.type !== "image/jpeg" || jpeg.size > 1048576)
-      throw new Error("无法生成可上传的头像，请换一张照片。");
+    if (!jpeg || jpeg.type !== "image/jpeg" || jpeg.size > sizeLimit)
+      throw new Error("无法生成可上传的图片，请换一张照片。");
     return jpeg;
   } finally {
     URL.revokeObjectURL(url);
@@ -1732,19 +1719,62 @@ async function showSettings() {
   renderAvatar(avatar, session.user);
   const avatarInput = node("input");
   avatarInput.type = "file";
-  avatarInput.accept = "image/*";
+  avatarInput.accept = imageAccept;
   avatarInput.hidden = true;
-  const avatarButton = button("更换头像", () => avatarInput.click(), "button ghost");
+  const avatarButton = button("上传并裁剪头像", () => avatarInput.click(), "button ghost");
   const avatarStatus = node("p", null, "meta avatar-status");
   avatarStatus.setAttribute("role", "status");
+  const systemButton = button("选择系统头像", async () => {
+    const panel = show("选择系统头像", "reading", true);
+    const grid = node("div", null, "system-avatar-grid");
+    panel.append(grid);
+    try {
+      const options = await request("/system-avatars?locale=zh");
+      if (!panel.isConnected || !dialog.open || session?.user.id !== user.id) return;
+      for (const option of options) {
+        const control = button(option.name, async (event) => {
+          if (session?.user.id !== user.id) return;
+          const selected = event.currentTarget;
+          const choices = [...grid.querySelectorAll("button")];
+          for (const choice of choices) choice.disabled = true;
+          try {
+            const result = await request("/me/avatar/system", {
+              method: "PUT", auth: true, data: { avatarId: option.id },
+            });
+            if (session?.user.id !== user.id) return;
+            setSession({ ...session, user: { ...session.user, ...result } });
+            renderAvatar(avatar, session.user);
+            avatarStatus.classList.remove("form-error");
+            avatarStatus.textContent = "系统头像已更新。";
+            if (panel.isConnected && dialog.open) dialog.close();
+          } catch (error) {
+            showError(panel, error);
+            selected.focus();
+          } finally {
+            for (const choice of choices) choice.disabled = false;
+          }
+        }, "button ghost system-avatar-choice");
+        const preview = node("span", null, "account-avatar");
+        preview.setAttribute("aria-hidden", "true");
+        renderAvatar(preview, { nickname: option.name, avatarImageUrl: option.imageUrl });
+        control.prepend(preview);
+        control.setAttribute("aria-pressed", String(session.user.avatarUrl === "system:" + option.id));
+        grid.append(control);
+      }
+      if (!options.length) grid.append(node("p", "暂无可用系统头像。", "meta"));
+    } catch (error) {
+      showError(panel, error);
+    }
+  }, "button ghost");
   avatarInput.addEventListener("change", async () => {
     const file = avatarInput.files?.[0];
     if (!file) return;
     avatarButton.disabled = true;
+    systemButton.disabled = true;
     avatarStatus.classList.remove("form-error");
     avatarStatus.textContent = "正在处理图片…";
     try {
-      const jpeg = await prepareAvatar(file);
+      const jpeg = await cropPhoto(file);
       if (!jpeg || !content.isConnected || session?.user.id !== user.id) {
         avatarStatus.textContent = "";
         return;
@@ -1763,6 +1793,7 @@ async function showSettings() {
     } finally {
       avatarInput.value = "";
       avatarButton.disabled = false;
+      systemButton.disabled = false;
       if (content.isConnected && document.activeElement === document.body)
         avatarButton.focus({ preventScroll: true });
     }
@@ -1771,7 +1802,7 @@ async function showSettings() {
   const nickname = node("h2");
   nickname.append(memberName(session.user.nickname || "搭木木用户", account?.memberLevel ?? profile?.member_level));
   identityText.append(nickname,
-    profileMemberLevel(account?.memberLevel ?? profile?.member_level), avatarButton, avatarInput, avatarStatus);
+    profileMemberLevel(account?.memberLevel ?? profile?.member_level), systemButton, avatarButton, avatarInput, avatarStatus);
   identity.append(avatar, identityText);
   info.append(identity);
   const stats = node("dl", null, "personal-stats");
@@ -1981,7 +2012,7 @@ async function showPerson(id) {
     const now = Date.now();
     const state = (item) => {
       if (item.event_status === "cancelled") return "cancelled";
-      return libraryEventState(item, now) === "已结束" ? "past" : "upcoming";
+      return libraryEventState(item, now) === "活动结束" ? "past" : "upcoming";
     };
     function selectGroup(key) {
       for (const control of filters.children)
@@ -2229,10 +2260,6 @@ async function route() {
   const community = communityPages.route(path);
   if (community !== null) return community;
   if (memberPages.pages.has(path)) return memberPages.pages.get(path)();
-  const checkIn = /^\/organizer\/activities\/([0-9a-f-]{36})\/check-in$/i.exec(
-    path,
-  );
-  if (checkIn) return memberPages.checkIn(checkIn[1]);
   const feedback = /^\/activities\/([0-9a-f-]{36})\/feedback$/i.exec(path);
   if (feedback) return memberPages.activityFeedback(feedback[1]);
   const topic = /^\/(places|categories)\/([a-z0-9_-]+)$/i.exec(path);
@@ -2262,6 +2289,8 @@ async function route() {
         ]);
         if (source && source.item.organizer_user_id !== session.user.id)
           throw new Error("只能复办自己发起的活动。");
+        if (source && source.item.status !== "cancelled" && !activityHasEnded(source.item, source.schedules))
+          throw new Error("活动结束或取消后才可复办。");
         regions = areaCatalog;
         categories = categoryCatalog;
         if (series && !series.item.can_manage) throw new Error("仅系列管理者可添加活动。");
@@ -2270,8 +2299,6 @@ async function route() {
         showError(show("发起活动"), error);
       }
     });
-  const editor = /^\/organizer\/activities\/([0-9a-f-]{36})\/edit$/i.exec(path);
-  if (editor) return requireLogin(() => showEdit(editor[1]));
   if (path === "/help") {
     const content = show("使用帮助");
     content.append(node("p", "可以先浏览活动，登录后报名、发起活动或查看消息。", "detail-copy"),
@@ -2310,8 +2337,8 @@ async function route() {
   }
   if (path === "/privacy")
     return location.replace("https://app.damumu.com/privacy.html");
-  const organizer = /^\/organizer\/activities\/([0-9a-f-]{36})$/i.exec(path);
-  if (organizer) return requireLogin(() => showOrganizer(organizer[1]));
+  const organizer = /^\/organizer\/activities\/([0-9a-f-]{36})(?:\/(?:edit|check-in))?$/i.exec(path);
+  if (organizer) return requireLogin(() => location.replace(eventLink(organizer[1]) + "#organizer-management"));
   const person = /^\/people\/([0-9a-f-]{36})$/i.exec(path);
   if (person) return showPerson(person[1]);
   if (path === "/me/recurring") return requireLogin(showRecurring);
@@ -2459,7 +2486,7 @@ const directContact = createDirectContact({
 const showRecurring = createRecurringPage({ show, node, button, actionLink, request, showError, time, refreshCurrentPage });
 const activitySeries = createActivitySeries({
   show, node, button, actionLink, request, requireLogin, handleForm, showError,
-  session: () => session, cover, card, eventLink, uploadCover, uploadedImage,
+  session: () => session, cover, card, eventLink, cropPhoto, uploadRecapPhoto, uploadedImage,
 });
 setSession(session);
 document.addEventListener("visibilitychange", () => {

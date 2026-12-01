@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 import 'package:image_picker/image_picker.dart';
+import 'picked_image_type.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'activity_text.dart';
@@ -737,14 +738,23 @@ class _ActivityRecapPageState extends State<ActivityRecapPage> {
                       final picked = await ImagePicker().pickMultiImage(
                         limit: 3,
                       );
+                      for (final photo in picked) {
+                        await validatePickedImage(photo);
+                      }
                       if (context.mounted && picked.isNotEmpty) {
                         update(() => files = picked.take(3).toList());
                       }
                     } catch (error) {
                       if (context.mounted) {
-                        ScaffoldMessenger.of(
-                          context,
-                        ).showSnackBar(SnackBar(content: Text('$error')));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              error is FormatException
+                                  ? context.tr(error.message)
+                                  : context.tr('invalidImage'),
+                            ),
+                          ),
+                        );
                       }
                     }
                   },

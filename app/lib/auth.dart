@@ -11,6 +11,7 @@ import 'package:http_parser/http_parser.dart' as parser;
 import 'package:image/image.dart' as img;
 import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
+import 'picked_image_type.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'l10n.dart';
@@ -1385,9 +1386,10 @@ Future<void> _pickAvatar(
       imageQuality: 90,
     );
     if (picked == null) return;
-    if (await picked.length() > 128 * 1024 * 1024) {
-      throw const FormatException('largePhotoProcessingFailed');
-    }
+    await validatePickedImage(
+      picked,
+      allowHeic: !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS,
+    );
     if (!sheetContext.mounted) return;
     final webLayout = webCropperLayout(sheetContext);
     final cropped = await ImageCropper().cropImage(

@@ -471,7 +471,7 @@ export function createMemberPages(ui) {
         row.append(
           actionLink(
             item.title,
-            "/organizer/activities/" + item.id,
+            eventLink(item.id) + "#organizer-management",
             "text-button",
           ),
           node(
@@ -479,61 +479,12 @@ export function createMemberPages(ui) {
             `${time(item.starts_at)} · ${item.approved_count} 人已确认 · ${item.pending_count} 条待确认`,
             "meta",
           ),
-          actionLink("复办", "/activities/new?copy=" + item.id),
         );
       },
       "还没有发起过活动。",
     );
   });
 
-  function checkIn(id) {
-    return requireLogin(async () => {
-      const content = show("活动签到", "workspace-page");
-      try {
-        const items = await request("/events/" + id + "/members", {
-          auth: true,
-        });
-        content.append(actionLink("返回工作台", "/organizer/activities/" + id));
-        addList(
-          content,
-          items.filter(
-            (item) =>
-              item.user_id !== session().user.id &&
-              ["approved", "attended"].includes(item.status),
-          ),
-          (row, item) => {
-            row.append(node("strong", item.nickname ?? "搭木木用户"));
-            if (item.status === "attended")
-              row.append(node("p", "已签到", "meta"));
-            else
-              row.append(
-                button("确认到场", async (event) => {
-                  const trigger = event.currentTarget;
-                  trigger.disabled = true;
-                  try {
-                    await request(
-                      "/events/" +
-                        id +
-                        "/members/" +
-                        item.user_id +
-                        "/check-in",
-                      { method: "POST", auth: true },
-                    );
-                    checkIn(id);
-                  } catch (error) {
-                    showError(content, error);
-                    trigger.disabled = false;
-                  }
-                }),
-              );
-          },
-          "暂无可签到的参加者。",
-        );
-      } catch (error) {
-        showError(content, error);
-      }
-    });
-  }
 
   function activityFeedback(id) {
     return requireLogin(async () => {
@@ -685,5 +636,5 @@ export function createMemberPages(ui) {
     }
   }
 
-  return { pages, bookmark, accountLinks, checkIn, activityFeedback, topic };
+  return { pages, bookmark, accountLinks, activityFeedback, topic };
 }
