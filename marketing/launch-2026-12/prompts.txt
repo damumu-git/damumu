@@ -1,0 +1,28 @@
+DAMUMU launch campaign — image_gen built-in generation mode
+六张原始写真图均使用内置 image_gen 生成，不使用付费 API 脚本。
+中文标题、说明、品牌标记和真实 App 截图通过原生 HTML/CSS 单独排版。
+
+Shared creative direction
+One portrait 2:3 premium photorealistic editorial lifestyle photograph for DAMUMU, a Korea-based interest and offline activity community. East Asian adults aged 25–35, natural candid interaction, friendship through shared interests, no romantic pairing. Warm human independent-magazine photography, real skin texture, realistic anatomy and hands, pale sky-blue and warm cream accents, restrained styling. Group subjects in the central middle/lower part with upper negative space for later typography. No text, logos, watermarks, phone mockups or app interfaces.
+
+01 / cafe-boardgames
+A cozy contemporary Seoul cafe on a winter afternoon. Four East Asian adult friends, two women and two men, laughing together during a beginner-friendly tabletop board game. Steaming coffee, timber table, oversized windows, warm sunlight, blue scarves and knitwear. Candid unposed moment, medium-wide 35mm camera framing. Equal attention to each person, inclusive friendship rather than a dating advertisement.
+
+02 / hanriver-cycling
+Three East Asian adult friends, two women and one man, on a beginner-friendly Han River bicycle outing in Seoul. Walking beside their bicycles and laughing during a pause, sensible helmets, sky-blue and ivory activewear. Wide riverside path, pale-blue sky, winter reeds, river and distant bridge. Golden afternoon sunlight, crisp pleasant weather, real bicycles and correct hands, no traffic or unsafe cycling. Spacious sky above the group.
+
+03 / badminton
+Four East Asian adults, two women and two men, at an indoor badminton court in Seoul. Casual conversation and laughter beside the net after a friendly doubles game, racquets held naturally, beginner-friendly activewear in sky-blue, ivory and muted navy. Wide sports hall, timber floor, real court markings and flattering daylight. Natural faces, no branded uniforms, no exaggerated muscles, no posed looking at the camera.
+
+04 / gallery
+Three East Asian adult friends, two women and one man, enjoying a contemporary art gallery in Seoul. Looking at a large original abstract blue-and-cream painting while speaking softly and smiling. Pale ivory walls, skylights, carefully composed architecture, denim and oatmeal knitwear. Full figures grouped in the lower center with elegant empty wall above. No famous copyrighted artworks or museum names.
+
+05 / pottery
+Three East Asian adult friends, two women and one man, around a shared timber table in a bright Seoul pottery studio. Hand-building simple ceramic cups and laughing about an imperfect handmade cup. Real clay textures, aprons, correctly posed hands, naturally placed tools, window light, ivory plaster wall and shelves with ceramics. Blue accents, warm cream aprons, candid approachable friendship.
+
+06 / citywalk
+Three East Asian adult friends, two women and one man, exploring a quiet Seoul neighborhood street. Walking together with compact cameras and laughing at a playful photograph. Independent cafe facades, weathered brick, a pale-blue storefront, ginkgo trees and warm sun. Casual coats and knitwear, real skin, relaxed candid expressions, no posed model lineup. Open sky and softly defocused architecture above, no readable signage or commercial brands.
+
+Layout text source: campaign.json.
+Store screenshots: current Flutter production widgets, captured by app/test/marketing_capture_test.dart with fictional local fixtures. No generated app interfaces.
+Videos: deterministic photo-montage encoding with transitions; no video-generation model, music or synthesized voice.

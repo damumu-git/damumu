@@ -1,0 +1,341 @@
+{
+  "generatedAt": "2026-12-01T01:34:21.569Z",
+  "files": [
+    {
+      "file": "xiaohongshu/A/01-cafe-boardgames-A.jpg",
+      "width": 1080,
+      "height": 1440,
+      "group": "xiaohongshu-a",
+      "label": "咖啡 · 桌游 · A"
+    },
+    {
+      "file": "xiaohongshu/A/02-hanriver-cycling-A.jpg",
+      "width": 1080,
+      "height": 1440,
+      "group": "xiaohongshu-a",
+      "label": "户外 · 骑行 · A"
+    },
+    {
+      "file": "xiaohongshu/A/03-badminton-A.jpg",
+      "width": 1080,
+      "height": 1440,
+      "group": "xiaohongshu-a",
+      "label": "运动 · 羽毛球 · A"
+    },
+    {
+      "file": "xiaohongshu/A/04-gallery-A.jpg",
+      "width": 1080,
+      "height": 1440,
+      "group": "xiaohongshu-a",
+      "label": "文化 · 看展 · A"
+    },
+    {
+      "file": "xiaohongshu/A/05-pottery-A.jpg",
+      "width": 1080,
+      "height": 1440,
+      "group": "xiaohongshu-a",
+      "label": "手作 · 陶艺 · A"
+    },
+    {
+      "file": "xiaohongshu/A/06-citywalk-A.jpg",
+      "width": 1080,
+      "height": 1440,
+      "group": "xiaohongshu-a",
+      "label": "街区 · 摄影散步 · A"
+    },
+    {
+      "file": "xiaohongshu/B/01-cafe-boardgames-B.jpg",
+      "width": 1080,
+      "height": 1440,
+      "group": "xiaohongshu-b",
+      "label": "咖啡 · 桌游 · B"
+    },
+    {
+      "file": "xiaohongshu/B/02-hanriver-cycling-B.jpg",
+      "width": 1080,
+      "height": 1440,
+      "group": "xiaohongshu-b",
+      "label": "户外 · 骑行 · B"
+    },
+    {
+      "file": "xiaohongshu/B/03-badminton-B.jpg",
+      "width": 1080,
+      "height": 1440,
+      "group": "xiaohongshu-b",
+      "label": "运动 · 羽毛球 · B"
+    },
+    {
+      "file": "xiaohongshu/B/04-gallery-B.jpg",
+      "width": 1080,
+      "height": 1440,
+      "group": "xiaohongshu-b",
+      "label": "文化 · 看展 · B"
+    },
+    {
+      "file": "xiaohongshu/B/05-pottery-B.jpg",
+      "width": 1080,
+      "height": 1440,
+      "group": "xiaohongshu-b",
+      "label": "手作 · 陶艺 · B"
+    },
+    {
+      "file": "xiaohongshu/B/06-citywalk-B.jpg",
+      "width": 1080,
+      "height": 1440,
+      "group": "xiaohongshu-b",
+      "label": "街区 · 摄影散步 · B"
+    },
+    {
+      "file": "douyin/A/01-cafe-boardgames-A.jpg",
+      "width": 1080,
+      "height": 1920,
+      "group": "douyin-a",
+      "label": "咖啡 · 桌游 · A"
+    },
+    {
+      "file": "douyin/A/02-hanriver-cycling-A.jpg",
+      "width": 1080,
+      "height": 1920,
+      "group": "douyin-a",
+      "label": "户外 · 骑行 · A"
+    },
+    {
+      "file": "douyin/A/03-badminton-A.jpg",
+      "width": 1080,
+      "height": 1920,
+      "group": "douyin-a",
+      "label": "运动 · 羽毛球 · A"
+    },
+    {
+      "file": "douyin/A/04-gallery-A.jpg",
+      "width": 1080,
+      "height": 1920,
+      "group": "douyin-a",
+      "label": "文化 · 看展 · A"
+    },
+    {
+      "file": "douyin/A/05-pottery-A.jpg",
+      "width": 1080,
+      "height": 1920,
+      "group": "douyin-a",
+      "label": "手作 · 陶艺 · A"
+    },
+    {
+      "file": "douyin/A/06-citywalk-A.jpg",
+      "width": 1080,
+      "height": 1920,
+      "group": "douyin-a",
+      "label": "街区 · 摄影散步 · A"
+    },
+    {
+      "file": "douyin/B/01-cafe-boardgames-B.jpg",
+      "width": 1080,
+      "height": 1920,
+      "group": "douyin-b",
+      "label": "咖啡 · 桌游 · B"
+    },
+    {
+      "file": "douyin/B/02-hanriver-cycling-B.jpg",
+      "width": 1080,
+      "height": 1920,
+      "group": "douyin-b",
+      "label": "户外 · 骑行 · B"
+    },
+    {
+      "file": "douyin/B/03-badminton-B.jpg",
+      "width": 1080,
+      "height": 1920,
+      "group": "douyin-b",
+      "label": "运动 · 羽毛球 · B"
+    },
+    {
+      "file": "douyin/B/04-gallery-B.jpg",
+      "width": 1080,
+      "height": 1920,
+      "group": "douyin-b",
+      "label": "文化 · 看展 · B"
+    },
+    {
+      "file": "douyin/B/05-pottery-B.jpg",
+      "width": 1080,
+      "height": 1920,
+      "group": "douyin-b",
+      "label": "手作 · 陶艺 · B"
+    },
+    {
+      "file": "douyin/B/06-citywalk-B.jpg",
+      "width": 1080,
+      "height": 1920,
+      "group": "douyin-b",
+      "label": "街区 · 摄影散步 · B"
+    },
+    {
+      "file": "app-store/iphone-medium/01-home.png",
+      "width": 1179,
+      "height": 2556,
+      "group": "app-store/iphone-medium",
+      "label": "把周末，过成喜欢的样子。"
+    },
+    {
+      "file": "app-store/iphone-medium/02-discover.png",
+      "width": 1179,
+      "height": 2556,
+      "group": "app-store/iphone-medium",
+      "label": "想做什么，就从这里找。"
+    },
+    {
+      "file": "app-store/iphone-medium/03-detail.png",
+      "width": 1179,
+      "height": 2556,
+      "group": "app-store/iphone-medium",
+      "label": "参加之前，把安排看清楚。"
+    },
+    {
+      "file": "app-store/iphone-medium/04-create.png",
+      "width": 1179,
+      "height": 2556,
+      "group": "app-store/iphone-medium",
+      "label": "想做的事，自己发起一场。"
+    },
+    {
+      "file": "app-store/iphone-medium/05-chat.png",
+      "width": 1179,
+      "height": 2556,
+      "group": "app-store/iphone-medium",
+      "label": "先聊聊安排，再一起出发。"
+    },
+    {
+      "file": "app-store/iphone-medium/06-login.png",
+      "width": 1179,
+      "height": 2556,
+      "group": "app-store/iphone-medium",
+      "label": "让兴趣，成为认识的理由。"
+    },
+    {
+      "file": "app-store/iphone-large/01-home.png",
+      "width": 1290,
+      "height": 2796,
+      "group": "app-store/iphone-large",
+      "label": "把周末，过成喜欢的样子。"
+    },
+    {
+      "file": "app-store/iphone-large/02-discover.png",
+      "width": 1290,
+      "height": 2796,
+      "group": "app-store/iphone-large",
+      "label": "想做什么，就从这里找。"
+    },
+    {
+      "file": "app-store/iphone-large/03-detail.png",
+      "width": 1290,
+      "height": 2796,
+      "group": "app-store/iphone-large",
+      "label": "参加之前，把安排看清楚。"
+    },
+    {
+      "file": "app-store/iphone-large/04-create.png",
+      "width": 1290,
+      "height": 2796,
+      "group": "app-store/iphone-large",
+      "label": "想做的事，自己发起一场。"
+    },
+    {
+      "file": "app-store/iphone-large/05-chat.png",
+      "width": 1290,
+      "height": 2796,
+      "group": "app-store/iphone-large",
+      "label": "先聊聊安排，再一起出发。"
+    },
+    {
+      "file": "app-store/iphone-large/06-login.png",
+      "width": 1290,
+      "height": 2796,
+      "group": "app-store/iphone-large",
+      "label": "让兴趣，成为认识的理由。"
+    },
+    {
+      "file": "google-play/screenshots/01-home.png",
+      "width": 1080,
+      "height": 2340,
+      "group": "google-play/screenshots",
+      "label": "把周末，过成喜欢的样子。"
+    },
+    {
+      "file": "google-play/screenshots/02-discover.png",
+      "width": 1080,
+      "height": 2340,
+      "group": "google-play/screenshots",
+      "label": "想做什么，就从这里找。"
+    },
+    {
+      "file": "google-play/screenshots/03-detail.png",
+      "width": 1080,
+      "height": 2340,
+      "group": "google-play/screenshots",
+      "label": "参加之前，把安排看清楚。"
+    },
+    {
+      "file": "google-play/screenshots/04-create.png",
+      "width": 1080,
+      "height": 2340,
+      "group": "google-play/screenshots",
+      "label": "想做的事，自己发起一场。"
+    },
+    {
+      "file": "google-play/screenshots/05-chat.png",
+      "width": 1080,
+      "height": 2340,
+      "group": "google-play/screenshots",
+      "label": "先聊聊安排，再一起出发。"
+    },
+    {
+      "file": "google-play/screenshots/06-login.png",
+      "width": 1080,
+      "height": 2340,
+      "group": "google-play/screenshots",
+      "label": "让兴趣，成为认识的理由。"
+    },
+    {
+      "file": "app-store/ipad-13/01-home.png",
+      "width": 2064,
+      "height": 2752,
+      "group": "app-store/ipad-13",
+      "label": "iPad · 把周末，过成喜欢的样子。"
+    },
+    {
+      "file": "app-store/ipad-13/02-discover.png",
+      "width": 2064,
+      "height": 2752,
+      "group": "app-store/ipad-13",
+      "label": "iPad · 想做什么，就从这里找。"
+    },
+    {
+      "file": "app-store/ipad-13/04-create.png",
+      "width": 2064,
+      "height": 2752,
+      "group": "app-store/ipad-13",
+      "label": "iPad · 想做的事，自己发起一场。"
+    },
+    {
+      "file": "google-play/feature-1024x500.png",
+      "width": 1024,
+      "height": 500,
+      "group": "google-play/feature",
+      "label": "Google Play 横幅"
+    },
+    {
+      "file": "app-store/icon-1024.png",
+      "width": 1024,
+      "height": 1024,
+      "group": "icons",
+      "label": "现有品牌图标"
+    },
+    {
+      "file": "google-play/icon-512.png",
+      "width": 512,
+      "height": 512,
+      "group": "icons",
+      "label": "现有品牌图标"
+    }
+  ]
+}

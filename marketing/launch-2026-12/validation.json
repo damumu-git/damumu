@@ -1,0 +1,19 @@
+{
+  "images": 48,
+  "previewCards": 46,
+  "allImagesLoaded": true,
+  "filters": "passed",
+  "videos": [
+    {
+      "width": 1080,
+      "height": 1920,
+      "duration": 18
+    },
+    {
+      "width": 1080,
+      "height": 1920,
+      "duration": 18
+    }
+  ],
+  "notes": "Image dimensions and store opacity also verified with Pillow. Video bitstreams fully decoded by ffmpeg. Native signed builds not captured."
+}
