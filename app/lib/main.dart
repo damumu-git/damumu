@@ -11,6 +11,8 @@ import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+
+import 'adaptive_layout.dart';
 import 'auth.dart';
 import 'app_permissions.dart';
 import 'onboarding.dart';
@@ -228,27 +230,7 @@ class _DaziAppState extends State<DaziApp> with WidgetsBindingObserver {
               },
               child: child!,
             );
-            if (!kIsWeb) return app;
-            return LayoutBuilder(
-              builder: (context, constraints) {
-                final width = math.min(constraints.maxWidth, 1200.0);
-                return ColoredBox(
-                  color: Theme.of(context).scaffoldBackgroundColor,
-                  child: Center(
-                    child: SizedBox(
-                      width: width,
-                      height: constraints.maxHeight,
-                      child: MediaQuery(
-                        data: MediaQuery.of(
-                          context,
-                        ).copyWith(size: Size(width, constraints.maxHeight)),
-                        child: app,
-                      ),
-                    ),
-                  ),
-                );
-              },
-            );
+            return AdaptiveViewport(child: app);
           },
           onGenerateTitle: (context) => context.tr('appName'),
           locale: _locale,
@@ -763,8 +745,10 @@ class _AppShellState extends State<AppShell> {
         onCreated: _created,
         loadRemoteData: widget.loadRemoteEvents,
       ),
-      MessagesPage(key: _messagesKey, onUnreadChanged: _loadUnread),
-      const ProfilePage(),
+      AdaptiveContent(
+        child: MessagesPage(key: _messagesKey, onUnreadChanged: _loadUnread),
+      ),
+      const AdaptiveContent(child: ProfilePage()),
     ];
     final labels = [
       context.tr('home'),
@@ -789,13 +773,16 @@ class _AppShellState extends State<AppShell> {
     );
     return LayoutBuilder(
       builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 900;
+        final media = MediaQuery.of(context);
+        final width = constraints.maxWidth - media.padding.horizontal;
+        final compactLandscape = constraints.maxHeight < 500 && width >= 600;
+        final wide = kIsWeb ? width >= 900 : width >= 700 || compactLandscape;
         return Scaffold(
           body: SafeArea(
             bottom: wide,
             child: Row(
               children: [
-                if (wide) ...[
+                if (wide)
                   NavigationRail(
                     minWidth: 104,
                     scrollable: true,
@@ -827,9 +814,13 @@ class _AppShellState extends State<AppShell> {
                           label: Text(labels[i]),
                         ),
                     ],
-                  ),
-                  const VerticalDivider(width: 1),
-                ],
+                  )
+                else
+                  const SizedBox.shrink(),
+                if (wide)
+                  const VerticalDivider(width: 1)
+                else
+                  const SizedBox.shrink(),
                 Expanded(child: pageStack),
               ],
             ),
@@ -1484,13 +1475,12 @@ class _HomePageState extends State<HomePage> {
                     );
                   },
                 )
-              : SliverList.separated(
+              : AdaptiveCardSliver(
                   itemCount: events.length,
                   itemBuilder: (_, index) => EventCard(
                     event: events[index],
                     onTap: () => widget.onOpen(events[index]),
                   ),
-                  separatorBuilder: (_, _) => const SizedBox(height: 14),
                 ),
         ),
         if (!widget.loading && !widget.loadFailed && widget.footer != null)
@@ -2414,20 +2404,22 @@ class _DiscoverPageState extends State<DiscoverPage> {
           return first.compareTo(second);
         });
 
-    return RefreshIndicator(
-      onRefresh: _usesRegionalFeed
-          ? () => _loadRegional()
-          : widget.onRefresh ?? () async {},
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+    final loading = _usesRegionalFeed
+        ? _regionalLoading && _regionalEvents.isEmpty
+        : widget.loading;
+    final failed = _usesRegionalFeed
+        ? _regionalFailed && _regionalEvents.isEmpty
+        : widget.loadFailed;
+
+    final controls = SliverToBoxAdapter(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             context.tr('discover'),
             style: Theme.of(context).textTheme.headlineLarge,
           ),
-          if (widget.enableFollowing &&
-              AuthScope.of(context).token != null) ...[
+          if (widget.enableFollowing && AuthScope.of(context).token != null) ...[
             const SizedBox(height: 10),
             Wrap(
               spacing: 8,
@@ -2484,9 +2476,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
                 child: _DiscoverMenu(
                   label: context.tr('discoverCategory'),
                   value: _category,
-                  options: {
-                    for (final category in categories) category: category,
-                  },
+                  options: {for (final category in categories) category: category},
                   onChanged: (value) => setState(() => _category = value),
                 ),
               ),
@@ -2532,114 +2522,138 @@ class _DiscoverPageState extends State<DiscoverPage> {
             ],
           ),
           const SizedBox(height: 14),
-          if (_usesRegionalFeed
-              ? _regionalLoading && _regionalEvents.isEmpty
-              : widget.loading)
+          if (loading)
             const Center(child: CircularProgressIndicator())
-          else if (_usesRegionalFeed
-              ? _regionalFailed && _regionalEvents.isEmpty
-              : widget.loadFailed)
+          else if (failed)
             LoadFailure(
               onRetry: _usesRegionalFeed
                   ? () => _loadRegional()
                   : widget.onRetry ?? () {},
             )
-          else ...[
-            if (visible.isEmpty) ...[
-              Text(
-                context.tr(
-                  _following ? 'memberFollowFeedEmpty' : 'discoverEmpty',
+          else if (visible.isEmpty) ...[
+            Text(
+              context.tr(_following ? 'memberFollowFeedEmpty' : 'discoverEmpty'),
+            ),
+            if (_following)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  onPressed: () async {
+                    await _openMemberLibrary(context, following: true);
+                    if (mounted && _following) await _loadRegional();
+                  },
+                  child: Text(context.tr('memberFollowing')),
                 ),
               ),
-              if (_following)
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: TextButton(
-                    onPressed: () async {
-                      await _openMemberLibrary(context, following: true);
-                      if (mounted && _following) await _loadRegional();
-                    },
-                    child: Text(context.tr('memberFollowing')),
-                  ),
-                ),
-              if (query.isNotEmpty ||
-                  _city != null ||
-                  _category != null ||
-                  _filters.isNotEmpty)
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: TextButton(
-                    onPressed: () {
-                      _search.clear();
-                      _filters.clear();
-                      _selectRegion(null, null);
-                    },
-                    child: Text(context.tr('discoverReset')),
-                  ),
-                ),
-            ],
-            for (final event in visible)
-              Card(
-                child: ListTile(
-                  leading: ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: SizedBox.square(
-                      dimension: 44,
-                      child: _ActivityCategoryCover(
-                        event: event,
-                        coverUrl: event.coverUrl,
-                      ),
-                    ),
-                  ),
-                  title: Text(
-                    title(event),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ActivityListTags(
-                        data: event.localizedContent,
-                        category: event.category,
-                        owned: event.isOwned,
-                      ),
-                      Text(
-                        [
-                          if (event.startsAt != null)
-                            activityTime(context, event.startsAt!)
-                          else if (event.localizedContent != null)
-                            context.tr('activityTimeUnknown')
-                          else
-                            event.time,
-                          if (event.area.isNotEmpty) event.area,
-                          if (_following) event.host,
-                          if (canJoin(event)) context.tr('discoverOpen'),
-                        ].join(' · '),
-                      ),
-                      Text(
-                        event.priceAmount == null
-                            ? event.price
-                            : activityPrice(context, event.priceAmount!),
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ],
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => widget.onOpen(event),
+            if (query.isNotEmpty ||
+                _city != null ||
+                _category != null ||
+                _filters.isNotEmpty)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  onPressed: () {
+                    _search.clear();
+                    _filters.clear();
+                    _selectRegion(null, null);
+                  },
+                  child: Text(context.tr('discoverReset')),
                 ),
               ),
-            if (_usesRegionalFeed) ...[
-              if (_regionalHasMore)
-                _EventPaginationFooter(
-                  hasMore: true,
-                  loading: _regionalLoading,
-                  failed: _regionalFailed,
-                  onLoadMore: () => _loadRegional(append: true),
-                ),
-            ] else if (widget.footer != null)
-              widget.footer!,
           ],
+        ],
+      ),
+    );
+
+    return RefreshIndicator(
+      onRefresh: _usesRegionalFeed
+          ? () => _loadRegional()
+          : widget.onRefresh ?? () async {},
+      child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+            sliver: controls,
+          ),
+          if (!loading && !failed && visible.isNotEmpty)
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              sliver: AdaptiveCardSliver(
+                maxColumns: 2,
+                rowSpacing: 0,
+                itemCount: visible.length,
+                itemBuilder: (context, index) {
+                  final event = visible[index];
+                  return Card(
+                    child: ListTile(
+                      leading: ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: SizedBox.square(
+                          dimension: 44,
+                          child: _ActivityCategoryCover(
+                            event: event,
+                            coverUrl: event.coverUrl,
+                          ),
+                        ),
+                      ),
+                      title: Text(
+                        title(event),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ActivityListTags(
+                            data: event.localizedContent,
+                            category: event.category,
+                            owned: event.isOwned,
+                          ),
+                          Text(
+                            [
+                              if (event.startsAt != null)
+                                activityTime(context, event.startsAt!)
+                              else if (event.localizedContent != null)
+                                context.tr('activityTimeUnknown')
+                              else
+                                event.time,
+                              if (event.area.isNotEmpty) event.area,
+                              if (_following) event.host,
+                              if (canJoin(event)) context.tr('discoverOpen'),
+                            ].join(' · '),
+                          ),
+                          Text(
+                            event.priceAmount == null
+                                ? event.price
+                                : activityPrice(context, event.priceAmount!),
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ],
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => widget.onOpen(event),
+                    ),
+                  );
+                },
+              ),
+            ),
+          if (!loading && !failed)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                child: _usesRegionalFeed
+                    ? _regionalHasMore
+                          ? _EventPaginationFooter(
+                              hasMore: true,
+                              loading: _regionalLoading,
+                              failed: _regionalFailed,
+                              onLoadMore: () => _loadRegional(append: true),
+                            )
+                          : null
+                    : widget.footer,
+              ),
+            ),
         ],
       ),
     );
@@ -2892,7 +2906,10 @@ class _EventDetailPageState extends State<EventDetailPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      AdaptiveContent(maxWidth: 840, child: _buildPage(context));
+
+  Widget _buildPage(BuildContext context) {
     final e = widget.event;
     final full = e.joined >= e.capacity;
     final cancelled =
@@ -3631,7 +3648,10 @@ class _PublicUserProfilePageState extends State<PublicUserProfilePage> {
   );
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) =>
+      AdaptiveContent(maxWidth: 840, child: _buildPage(context));
+
+  Widget _buildPage(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('用户信息'), actions: const [_HomeAction()]),
     body: FutureBuilder<Map<String, dynamic>>(
       future: _future,
@@ -4394,7 +4414,10 @@ class _CreateEventPageState extends State<CreateEventPage> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
+  Widget build(BuildContext context) =>
+      AdaptiveContent(maxWidth: 700, child: _buildPage(context));
+
+  Widget _buildPage(BuildContext context) => PopScope(
     canPop: _allowLeave || !_hasDraft,
     onPopInvokedWithResult: (didPop, _) async {
       if (didPop || _allowLeave || !_hasDraft) return;
@@ -6101,7 +6124,10 @@ class NotificationDetailPage extends StatelessWidget {
   final NotificationItem item;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) =>
+      AdaptiveContent(child: _buildPage(context));
+
+  Widget _buildPage(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('通知详情'), actions: const [_HomeAction()]),
     body: ListView(
       padding: const EdgeInsets.all(24),
@@ -6368,7 +6394,10 @@ class _ChatPageState extends State<ChatPage> {
   String? _pinnedAnnouncement;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) =>
+      AdaptiveContent(maxWidth: 840, child: _buildPage(context));
+
+  Widget _buildPage(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -7186,7 +7215,12 @@ class _Bubble extends StatelessWidget {
         GestureDetector(
           onLongPress: onLongPress,
           child: Container(
-            constraints: const BoxConstraints(maxWidth: 280),
+            constraints: BoxConstraints(
+              maxWidth: (MediaQuery.sizeOf(context).width * 0.65).clamp(
+                280,
+                420,
+              ),
+            ),
             margin: const EdgeInsets.only(bottom: 12),
             padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
             decoration: BoxDecoration(
@@ -8042,7 +8076,10 @@ class _MyActivitiesPageState extends State<MyActivitiesPage>
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) =>
+      AdaptiveContent(child: _buildPage(context));
+
+  Widget _buildPage(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text(
         widget.selectSource

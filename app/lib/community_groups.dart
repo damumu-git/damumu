@@ -4,15 +4,17 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'session_transport.dart';
+
 import 'package:http_parser/http_parser.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'activity_series.dart';
+import 'adaptive_layout.dart';
 import 'auth.dart';
 import 'event_cover_image.dart';
 import 'l10n.dart';
 import 'member_level_guide.dart';
+import 'session_transport.dart';
 
 const _api = String.fromEnvironment(
   'API_BASE_URL',
@@ -62,7 +64,10 @@ class _CommunityGroupsPageState extends State<CommunityGroupsPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) =>
+      AdaptiveContent(child: _buildPage(context));
+
+  Widget _buildPage(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(context.tr('communityGroups'))),
     floatingActionButton: FloatingActionButton.extended(
       onPressed: _create,
@@ -84,24 +89,34 @@ class _CommunityGroupsPageState extends State<CommunityGroupsPage> {
             _reload();
             await _groupsFuture;
           },
-          child: ListView.builder(
+          child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-            itemCount: items.isEmpty ? 1 : items.length,
-            itemBuilder: (context, index) {
-              if (items.isEmpty) return _EmptyGroupText('groupEmpty');
-              final item = items[index];
-              return Card(
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: () async {
-                    await _open(item['id'] as String);
-                    if (mounted) _reload();
-                  },
-                  child: _GroupSummary(item: item, detail: false),
-                ),
-              );
-            },
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                sliver: items.isEmpty
+                    ? const SliverToBoxAdapter(
+                        child: _EmptyGroupText('groupEmpty'),
+                      )
+                    : AdaptiveCardSliver(
+                        maxColumns: 2,
+                        itemCount: items.length,
+                        itemBuilder: (context, index) {
+                          final item = items[index];
+                          return Card(
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              onTap: () async {
+                                await _open(item['id'] as String);
+                                if (mounted) _reload();
+                              },
+                              child: _GroupSummary(item: item, detail: false),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
           ),
         );
       },
@@ -164,7 +179,10 @@ class _GroupDetailState extends State<_GroupDetail> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) =>
+      AdaptiveContent(maxWidth: 840, child: _buildPage(context));
+
+  Widget _buildPage(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(context.tr('communityGroups'))),
     body: FutureBuilder<dynamic>(
       future: _result,
@@ -576,7 +594,10 @@ class _GroupEditorState extends State<_GroupEditor> {
           .toString();
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) =>
+      AdaptiveContent(maxWidth: 700, child: _buildPage(context));
+
+  Widget _buildPage(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(context.tr('groupCreate'))),
     body: FutureBuilder<List<dynamic>>(
       future: _catalogs,

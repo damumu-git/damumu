@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'adaptive_layout.dart';
 import 'activity_text.dart';
 import 'auth.dart';
 import 'event_service.dart';
@@ -401,7 +402,10 @@ class _MemberLibraryPageState extends State<MemberLibraryPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      AdaptiveContent(child: _buildPage(context));
+
+  Widget _buildPage(BuildContext context) {
     final rows = _items
         .where((item) => _kind.isEmpty || item['kind'] == _kind)
         .toList();

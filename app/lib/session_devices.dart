@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'adaptive_layout.dart';
 import 'auth.dart';
 import 'l10n.dart';
 import 'social_service.dart';
@@ -72,7 +73,10 @@ class _SessionDevicesPageState extends State<SessionDevicesPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) =>
+      AdaptiveContent(child: _buildPage(context));
+
+  Widget _buildPage(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(context.tr('sessionsTitle'))),
     body: FutureBuilder<List<Map<String, dynamic>>>(
       future: _sessions,
