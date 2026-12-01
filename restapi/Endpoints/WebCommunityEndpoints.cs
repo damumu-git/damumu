@@ -162,7 +162,8 @@ public static class WebCommunityEndpoints
                 WHERE g.id=@id
                 """, new { id, viewer }, ct) ?? throw Missing();
             var events = await db.QueryAsync($"""
-                SELECT e.id,e.title,e.price_amount,e.status,e.approved_count,e.capacity,
+                SELECT e.id,e.title,e.min_age,e.max_age,e.price_min,e.price_max,e.price_amount,
+                       e.status,e.approved_count,e.capacity,
                     e.organizer_user_id, member_level(e.organizer_user_id) AS organizer_level,c.name_zh_cn AS category_name,
                     COALESCE(p.code,c.code) AS cover_category_code,c.code AS cover_subcategory_code,
                     (SELECT min(starts_at) FROM event_schedule s WHERE s.event_id=e.id AND s.status='scheduled') AS starts_at
@@ -340,7 +341,8 @@ public static class WebCommunityEndpoints
         {
             var userId = ApiSupport.RequireUserId(context);
             return ApiSupport.Ok(await db.QueryAsync($"""
-                SELECT e.id,e.title,e.price_amount,p.nickname AS organizer_name,c.name_zh_cn AS category_name,
+                SELECT e.id,e.title,e.min_age,e.max_age,e.price_min,e.price_max,e.price_amount,
+                       p.nickname AS organizer_name,c.name_zh_cn AS category_name,
                     COALESCE(parent.code,c.code) AS cover_category_code,c.code AS cover_subcategory_code,
                     (SELECT min(starts_at) FROM event_schedule s WHERE s.event_id=e.id AND s.status='scheduled') AS starts_at
                 FROM event e JOIN category c ON c.id=e.category_id LEFT JOIN category parent ON parent.id=c.parent_id

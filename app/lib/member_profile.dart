@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'form_help.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'adaptive_layout.dart';
@@ -292,8 +293,12 @@ class _MemberProfileEditorState extends State<MemberProfileEditor> {
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: Text(context.tr('memberShowRegion')),
-                    subtitle: Text(context.tr('memberRegionHelp')),
+                    title: Row(
+                      children: [
+                        Flexible(child: Text(context.tr('memberShowRegion'))),
+                        FormHelpButton(message: context.tr('memberRegionHelp')),
+                      ],
+                    ),
                     value: _visible,
                     onChanged: _city == null || _saving
                         ? null

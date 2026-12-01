@@ -35,6 +35,7 @@ import 'session_devices.dart';
 import 'friends.dart';
 import 'feedback.dart';
 import 'feedback_model.dart';
+import 'form_help.dart';
 import 'l10n.dart';
 import 'build_failure.dart';
 import 'browse_regions.dart';
@@ -300,6 +301,10 @@ class EventItem {
     this.coverSubcategoryCode,
     this.localizedContent,
     this.priceAmount,
+    this.priceMin,
+    this.priceMax,
+    this.minAge,
+    this.maxAge,
     this.distanceMeters,
     this.organizerRiskTag,
     this.emojiUrl,
@@ -343,9 +348,30 @@ class EventItem {
   final String? coverSubcategoryCode;
   final Map<String, dynamic>? localizedContent;
   final int? priceAmount;
+  final int? priceMin;
+  final int? priceMax;
+  final int? minAge;
+  final int? maxAge;
   final num? distanceMeters;
   final String? organizerRiskTag;
 }
+
+String _eventPriceLabel(BuildContext context, EventItem event) {
+  if (event.priceAmount == null &&
+      event.priceMin == null &&
+      event.priceMax == null) {
+    return event.price == '免费' ? activityPrice(context, 0) : event.price;
+  }
+  return activityPriceRange(
+    context,
+    exactAmount: event.priceAmount,
+    minimum: event.priceMin,
+    maximum: event.priceMax,
+  );
+}
+
+String _eventAgeLabel(BuildContext context, EventItem event) =>
+    activityAgeRange(context, event.minAge, event.maxAge);
 
 final demoEvents = <EventItem>[
   EventItem(
@@ -1600,9 +1626,7 @@ class _WebEventCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    event.priceAmount == null
-                        ? event.price
-                        : activityPrice(context, event.priceAmount!),
+                    _eventPriceLabel(context, event),
                     style: theme.textTheme.labelSmall?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
@@ -2149,14 +2173,26 @@ class EventCard extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 6),
-                Text(
-                  event.priceAmount == null
-                      ? event.price
-                      : activityPrice(context, event.priceAmount!),
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 6,
+                  children: [
+                    Text(
+                      _eventPriceLabel(context, event),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      _eventAgeLabel(context, event),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppPalette.muted,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -2654,24 +2690,52 @@ class _DiscoverPageState extends State<DiscoverPage> {
                             category: event.category,
                             owned: event.isOwned,
                           ),
-                          Text(
-                            [
-                              if (event.startsAt != null)
-                                activityTime(context, event.startsAt!)
-                              else if (event.localizedContent != null)
-                                context.tr('activityTimeUnknown')
-                              else
-                                event.time,
-                              if (event.area.isNotEmpty) event.area,
-                              if (_following) event.host,
-                              if (canJoin(event)) context.tr('discoverOpen'),
-                            ].join(' · '),
+                          const SizedBox(height: 6),
+                          _DiscoverMetaLine(
+                            icon: Icons.calendar_today_outlined,
+                            text: event.startsAt != null
+                                ? activityTime(context, event.startsAt!)
+                                : event.localizedContent != null
+                                ? context.tr('activityTimeUnknown')
+                                : event.time,
+                            emphasized: true,
                           ),
-                          Text(
-                            event.priceAmount == null
-                                ? event.price
-                                : activityPrice(context, event.priceAmount!),
-                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          if (event.area.isNotEmpty)
+                            _DiscoverMetaLine(
+                              icon: Icons.location_on_outlined,
+                              text: event.area,
+                            ),
+                          const SizedBox(height: 5),
+                          Wrap(
+                            spacing: 7,
+                            runSpacing: 5,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              _Pill(
+                                canJoin(event)
+                                    ? context.tr('discoverOpen')
+                                    : event.joined >= event.capacity
+                                    ? context.tr('activityFull')
+                                    : context.tr('joiningConfirm'),
+                                green: canJoin(event),
+                              ),
+                              Text(
+                                _eventAgeLabel(context, event),
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                              Text(
+                                _eventPriceLabel(context, event),
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              if (_following)
+                                Text(
+                                  event.host,
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                            ],
                           ),
                         ],
                       ),
@@ -2702,6 +2766,41 @@ class _DiscoverPageState extends State<DiscoverPage> {
       ),
     );
   }
+}
+
+class _DiscoverMetaLine extends StatelessWidget {
+  const _DiscoverMetaLine({
+    required this.icon,
+    required this.text,
+    this.emphasized = false,
+  });
+
+  final IconData icon;
+  final String text;
+  final bool emphasized;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 3),
+    child: Row(
+      children: [
+        Icon(icon, size: 15, color: emphasized ? _green : AppPalette.muted),
+        const SizedBox(width: 4),
+        Expanded(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              color: emphasized ? _ink : AppPalette.muted,
+              fontWeight: emphasized ? FontWeight.w800 : FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _EventPaginationFooter extends StatelessWidget {
@@ -2751,7 +2850,11 @@ EventItem _eventFromApi(BuildContext context, Map<String, dynamic> json) {
       : '${startsAt.month}月${startsAt.day}日 ${two(startsAt.hour)}:${two(startsAt.minute)}';
   final language = Localizations.localeOf(context).languageCode;
   final distanceMeters = json['distance_meters'] as num?;
-  final priceAmount = (json['price_amount'] as num?)?.toInt() ?? 0;
+  final priceAmount = (json['price_amount'] as num?)?.toInt();
+  final priceMin = (json['price_min'] as num?)?.toInt();
+  final priceMax = (json['price_max'] as num?)?.toInt();
+  final minAge = (json['min_age'] as num?)?.toInt();
+  final maxAge = (json['max_age'] as num?)?.toInt();
   final currentUserId = AuthScope.of(context).user?.id;
   return EventItem(
     id: rawId.hashCode,
@@ -2764,6 +2867,10 @@ EventItem _eventFromApi(BuildContext context, Map<String, dynamic> json) {
     coverSubcategoryCode: json['cover_subcategory_code'] as String?,
     localizedContent: json,
     priceAmount: priceAmount,
+    priceMin: priceMin,
+    priceMax: priceMax,
+    minAge: minAge,
+    maxAge: maxAge,
     distanceMeters: distanceMeters,
     organizerRiskTag: json['organizer_risk_tag'] as String?,
     title: '${json['title'] ?? ''}',
@@ -2779,7 +2886,12 @@ EventItem _eventFromApi(BuildContext context, Map<String, dynamic> json) {
     hostScore: (json['organizer_score'] as num?)?.toDouble() ?? 0,
     joined: (json['approved_count'] as num?)?.toInt() ?? 0,
     capacity: (json['capacity'] as num?)?.toInt() ?? 0,
-    price: priceAmount == 0 ? '免费' : '预计 ₩${formatThousands(priceAmount)}/人',
+    price: activityPriceRange(
+      context,
+      exactAmount: priceAmount,
+      minimum: priceMin,
+      maximum: priceMax,
+    ),
     approval: json['approval_mode'] == 'manual',
     isOwned:
         currentUserId != null &&
@@ -2869,12 +2981,32 @@ class _EventDetailPageState extends State<EventDetailPage> {
     }
   }
 
+  Future<void> _editParticipationSettings() async {
+    final detail = _detail;
+    final token = AuthScope.of(context).token;
+    if (detail == null || token == null || widget.event.apiId == null) return;
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => ParticipationSettingsPage(
+          token: token,
+          eventId: widget.event.apiId!,
+          event: detail,
+        ),
+      ),
+    );
+    if (changed == true && mounted) await _loadDetail();
+  }
+
   @override
   Widget build(BuildContext context) =>
       AdaptiveContent(maxWidth: 840, child: _buildPage(context));
 
   Widget _buildPage(BuildContext context) {
     final e = widget.event;
+    int? detailInt(String key, int? fallback) =>
+        _detail?.containsKey(key) == true
+        ? (_detail?[key] as num?)?.toInt()
+        : fallback;
     final full = e.joined >= e.capacity;
     final cancelled =
         (_detail?['status'] ?? e.localizedContent?['event_status']) ==
@@ -2967,14 +3099,31 @@ class _EventDetailPageState extends State<EventDetailPage> {
                   ),
                   _DetailRow(
                     icon: Icons.payments_outlined,
-                    title: e.priceAmount == null
-                        ? e.price
-                        : activityPrice(context, e.priceAmount!),
+                    title: _detail == null
+                        ? _eventPriceLabel(context, e)
+                        : activityPriceRange(
+                            context,
+                            exactAmount: detailInt(
+                              'price_amount',
+                              e.priceAmount,
+                            ),
+                            minimum: detailInt('price_min', e.priceMin),
+                            maximum: detailInt('price_max', e.priceMax),
+                          ),
                     subtitle: context.tr(
                       (e.priceAmount == 0 || e.price == '免费')
                           ? 'activityNoPayment'
                           : 'activityPayAtVenue',
                     ),
+                  ),
+                  _DetailRow(
+                    icon: Icons.groups_2_outlined,
+                    title: activityAgeRange(
+                      context,
+                      detailInt('min_age', e.minAge),
+                      detailInt('max_age', e.maxAge),
+                    ),
+                    subtitle: context.tr('suggestedAgeHelp'),
                   ),
                   const Divider(height: 34),
                   ListTile(
@@ -3035,23 +3184,31 @@ class _EventDetailPageState extends State<EventDetailPage> {
                     ),
                   if (e.isOwned &&
                       ['published', 'full'].contains(_detail?['status']))
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: OutlinedButton.icon(
-                        icon: Icon(
-                          _detail?['confirmed_at'] == null
-                              ? Icons.verified_outlined
-                              : Icons.undo,
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.tune),
+                          label: Text(context.tr('editParticipationSettings')),
+                          onPressed: _editParticipationSettings,
                         ),
-                        label: Text(
-                          context.tr(
+                        OutlinedButton.icon(
+                          icon: Icon(
                             _detail?['confirmed_at'] == null
-                                ? 'markEventConfirmed'
-                                : 'unmarkEventConfirmed',
+                                ? Icons.verified_outlined
+                                : Icons.undo,
                           ),
+                          label: Text(
+                            context.tr(
+                              _detail?['confirmed_at'] == null
+                                  ? 'markEventConfirmed'
+                                  : 'unmarkEventConfirmed',
+                            ),
+                          ),
+                          onPressed: _confirming ? null : _toggleConfirmation,
                         ),
-                        onPressed: _confirming ? null : _toggleConfirmation,
-                      ),
+                      ],
                     ),
                   const SizedBox(height: 20),
                   Text(
@@ -4070,6 +4227,201 @@ class _DetailRow extends StatelessWidget {
   );
 }
 
+class ParticipationSettingsPage extends StatefulWidget {
+  const ParticipationSettingsPage({
+    required this.token,
+    required this.eventId,
+    required this.event,
+    super.key,
+  });
+
+  final String token;
+  final String eventId;
+  final Map<String, dynamic> event;
+
+  @override
+  State<ParticipationSettingsPage> createState() =>
+      _ParticipationSettingsPageState();
+}
+
+class _ParticipationSettingsPageState extends State<ParticipationSettingsPage> {
+  static const _ages = <int>[20, 25, 30, 35, 40, 45, 50, 55, 60];
+  final _amount = TextEditingController();
+  late String _cost;
+  int? _minAge;
+  int? _maxAge;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final exact = (widget.event['price_amount'] as num?)?.toInt();
+    final minimum = (widget.event['price_min'] as num?)?.toInt();
+    final maximum = (widget.event['price_max'] as num?)?.toInt();
+    if (exact != null && exact <= 50000 && exact % 5000 == 0) {
+      _cost = exact == 0 ? 'free' : '$exact';
+    } else if (exact == null && minimum == 50000 && maximum == null) {
+      _cost = 'above';
+    } else {
+      _cost = 'manual';
+      _amount.text = formatThousands(exact ?? minimum ?? 0);
+    }
+    _minAge = (widget.event['min_age'] as num?)?.toInt();
+    _maxAge = (widget.event['max_age'] as num?)?.toInt();
+  }
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final manual = _cost == 'manual'
+        ? parseFormattedAmount(_amount.text)
+        : null;
+    if (_cost == 'manual' && (manual == null || manual < 0)) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('请输入有效的预计人均费用')));
+      return;
+    }
+    final minimum = switch (_cost) {
+      'free' => 0,
+      'above' => 50000,
+      'manual' => manual!,
+      _ => int.parse(_cost),
+    };
+    setState(() => _saving = true);
+    try {
+      await EventService.updateParticipationSettings(
+        token: widget.token,
+        eventId: widget.eventId,
+        rowVersion: (widget.event['row_version'] as num).toInt(),
+        priceMin: minimum,
+        priceMax: _cost == 'above' ? null : minimum,
+        minAge: _minAge,
+        maxAge: _maxAge,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(context.tr('changesSaved'))));
+      Navigator.pop(context, true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      _showMessageError(context, '$error');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(context.tr('editParticipationSettings'))),
+    body: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          FieldLabel('预计人均费用', help: context.tr('estimatedCostHelp')),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ChoiceChip(
+                label: Text(context.tr('costFree')),
+                selected: _cost == 'free',
+                onSelected: (_) => setState(() => _cost = 'free'),
+              ),
+              for (var value = 5000; value <= 50000; value += 5000)
+                ChoiceChip(
+                  label: Text(formatThousands(value)),
+                  selected: _cost == '$value',
+                  onSelected: (_) => setState(() => _cost = '$value'),
+                ),
+              ChoiceChip(
+                label: Text(context.tr('costAbove50000')),
+                selected: _cost == 'above',
+                onSelected: (_) => setState(() => _cost = 'above'),
+              ),
+              ChoiceChip(
+                label: Text(context.tr('costManual')),
+                selected: _cost == 'manual',
+                onSelected: (_) => setState(() => _cost = 'manual'),
+              ),
+            ],
+          ),
+          if (_cost == 'manual') ...[
+            const SizedBox(height: 12),
+            TextField(
+              controller: _amount,
+              keyboardType: TextInputType.number,
+              inputFormatters: const [ThousandsInputFormatter()],
+              decoration: InputDecoration(
+                labelText: context.tr('manualCost'),
+                prefixText: '₩ ',
+              ),
+            ),
+          ],
+          const SizedBox(height: 24),
+          FieldLabel(
+            context.tr('suggestedAge'),
+            help: context.tr('suggestedAgeHelp'),
+          ),
+          Text(
+            activityAgeRange(context, _minAge, _maxAge),
+            style: const TextStyle(color: _green, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 12),
+          Text(context.tr('minimumAge')),
+          const SizedBox(height: 6),
+          _ageChoices(
+            value: _minAge,
+            enabled: (age) => _maxAge == null || age <= _maxAge!,
+            onChanged: (age) => setState(() => _minAge = age),
+          ),
+          const SizedBox(height: 14),
+          Text(context.tr('maximumAge')),
+          const SizedBox(height: 6),
+          _ageChoices(
+            value: _maxAge,
+            enabled: (age) => _minAge == null || age >= _minAge!,
+            onChanged: (age) => setState(() => _maxAge = age),
+          ),
+          const SizedBox(height: 28),
+          FilledButton(
+            onPressed: _saving ? null : _save,
+            child: _saving
+                ? const _ButtonProgress(label: '保存中…')
+                : Text(context.tr('saveChanges')),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _ageChoices({
+    required int? value,
+    required bool Function(int age) enabled,
+    required ValueChanged<int?> onChanged,
+  }) => Wrap(
+    spacing: 8,
+    runSpacing: 8,
+    children: [
+      ChoiceChip(
+        label: Text(context.tr('unlimited')),
+        selected: value == null,
+        onSelected: (_) => onChanged(null),
+      ),
+      for (final age in _ages)
+        ChoiceChip(
+          label: Text('$age'),
+          selected: value == age,
+          onSelected: enabled(age) ? (_) => onChanged(age) : null,
+        ),
+    ],
+  );
+}
+
 class CreateEventPage extends StatefulWidget {
   const CreateEventPage({
     required this.onCreated,
@@ -4095,7 +4447,9 @@ class _CreateEventPageState extends State<CreateEventPage> {
       _customSubcategory.text.trim().isNotEmpty ||
       _coverBytes != null ||
       _meetingPoint.text.trim().isNotEmpty ||
-      _price.text != '0' ||
+      _costChoice != 'free' ||
+      _minAge != null ||
+      _maxAge != null ||
       _startsAt != null ||
       _endsAt != null ||
       _step != 0 ||
@@ -4174,9 +4528,22 @@ class _CreateEventPageState extends State<CreateEventPage> {
             ? data['district_code'] as String
             : null;
         _meetingPoint.text = data['place_name'] as String? ?? '';
-        _price.text = formatThousands(
-          (data['price_amount'] as num?)?.toInt() ?? 0,
-        );
+        final exact = (data['price_amount'] as num?)?.toInt();
+        final minimum = (data['price_min'] as num?)?.toInt();
+        final maximum = (data['price_max'] as num?)?.toInt();
+        if (exact != null &&
+            exact >= 0 &&
+            exact <= 50000 &&
+            exact % 5000 == 0) {
+          _costChoice = exact == 0 ? 'free' : '$exact';
+        } else if (exact == null && minimum == 50000 && maximum == null) {
+          _costChoice = 'above';
+        } else {
+          _costChoice = 'manual';
+          _price.text = formatThousands(exact ?? minimum ?? 0);
+        }
+        _minAge = (data['min_age'] as num?)?.toInt();
+        _maxAge = (data['max_age'] as num?)?.toInt();
         _capacity = (data['capacity'] as num).toInt();
         _approval = data['approval_mode'] == 'manual';
         _beginnerFriendly = data['beginner_friendly_claimed'] == true;
@@ -4231,7 +4598,11 @@ class _CreateEventPageState extends State<CreateEventPage> {
   String _city = '';
   String _district = '';
   final _meetingPoint = TextEditingController();
-  final _price = TextEditingController(text: '0');
+  final _price = TextEditingController();
+  String _costChoice = 'free';
+  int? _minAge;
+  int? _maxAge;
+  static const _ageOptions = <int>[20, 25, 30, 35, 40, 45, 50, 55, 60];
 
   Future<void> _chooseCover() async {
     if (_coverBusy) return;
@@ -4474,14 +4845,11 @@ class _CreateEventPageState extends State<CreateEventPage> {
         icon: const Icon(Icons.copy_outlined),
         label: Text(context.tr('createFromPrevious')),
       ),
-      Text(context.tr('copyEventHint')),
       const SizedBox(height: 20),
       const Text(
         '先介绍一下活动',
         style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
       ),
-      const SizedBox(height: 8),
-      Text('清晰的主题更容易找到合适的搭子', style: TextStyle(color: Colors.grey.shade600)),
       const SizedBox(height: 24),
       const FieldLabel('活动名称'),
       TextField(
@@ -4489,10 +4857,9 @@ class _CreateEventPageState extends State<CreateEventPage> {
         decoration: const InputDecoration(hintText: '例如：汉江日落野餐局'),
       ),
       const SizedBox(height: 20),
-      FieldLabel(context.tr('eventCoverLabel')),
-      Text(
-        context.tr('eventCoverRule'),
-        style: TextStyle(color: Colors.grey.shade600),
+      FieldLabel(
+        context.tr('eventCoverLabel'),
+        help: context.tr('eventCoverRule'),
       ),
       const SizedBox(height: 8),
       if (_coverBytes != null) ...[
@@ -4985,19 +5352,101 @@ class _CreateEventPageState extends State<CreateEventPage> {
       const SizedBox(height: 8),
       const Text('你可以在组织者面板审核成员并群发提醒'),
       const SizedBox(height: 25),
-      const FieldLabel('预计人均费用'),
-      TextField(
-        controller: _price,
-        keyboardType: TextInputType.number,
-        inputFormatters: const [ThousandsInputFormatter()],
-        decoration: const InputDecoration(
-          prefixText: '₩ ',
-          hintText: '0',
-          helperText: '填写参与者预计需要自行承担的线下花销；0 表示免费',
-        ),
+      FieldLabel('预计人均费用', help: context.tr('estimatedCostHelp')),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          ChoiceChip(
+            label: Text(context.tr('costFree')),
+            selected: _costChoice == 'free',
+            onSelected: (_) => setState(() => _costChoice = 'free'),
+          ),
+          for (var amount = 5000; amount <= 50000; amount += 5000)
+            ChoiceChip(
+              label: Text(formatThousands(amount)),
+              selected: _costChoice == '$amount',
+              onSelected: (_) => setState(() => _costChoice = '$amount'),
+            ),
+          ChoiceChip(
+            label: Text(context.tr('costAbove50000')),
+            selected: _costChoice == 'above',
+            onSelected: (_) => setState(() => _costChoice = 'above'),
+          ),
+          ChoiceChip(
+            label: Text(context.tr('costManual')),
+            selected: _costChoice == 'manual',
+            onSelected: (_) => setState(() => _costChoice = 'manual'),
+          ),
+        ],
       ),
+      if (_costChoice == 'manual') ...[
+        const SizedBox(height: 12),
+        TextField(
+          controller: _price,
+          keyboardType: TextInputType.number,
+          inputFormatters: const [ThousandsInputFormatter()],
+          decoration: InputDecoration(
+            labelText: context.tr('manualCost'),
+            prefixText: '₩ ',
+          ),
+        ),
+      ],
       const SizedBox(height: 10),
       const _InfoBox(text: '平台不收取活动费用，也不提供支付或转账担保。请勿提前向陌生人转账。'),
+      const SizedBox(height: 20),
+      FieldLabel(
+        context.tr('suggestedAge'),
+        help: context.tr('suggestedAgeHelp'),
+      ),
+      Text(
+        activityAgeRange(context, _minAge, _maxAge),
+        style: const TextStyle(color: _green, fontWeight: FontWeight.w800),
+      ),
+      const SizedBox(height: 10),
+      Text(context.tr('minimumAge')),
+      const SizedBox(height: 6),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          ChoiceChip(
+            label: Text(context.tr('unlimited')),
+            selected: _minAge == null,
+            onSelected: (_) => setState(() => _minAge = null),
+          ),
+          for (final age in _ageOptions)
+            ChoiceChip(
+              label: Text('$age'),
+              selected: _minAge == age,
+              onSelected: _maxAge != null && age > _maxAge!
+                  ? null
+                  : (_) => setState(() => _minAge = age),
+            ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      Text(context.tr('maximumAge')),
+      const SizedBox(height: 6),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          ChoiceChip(
+            label: Text(context.tr('unlimited')),
+            selected: _maxAge == null,
+            onSelected: (_) => setState(() => _maxAge = null),
+          ),
+          for (final age in _ageOptions)
+            ChoiceChip(
+              label: Text('$age'),
+              selected: _maxAge == age,
+              onSelected: _minAge != null && age < _minAge!
+                  ? null
+                  : (_) => setState(() => _maxAge = age),
+            ),
+        ],
+      ),
       const SizedBox(height: 20),
       DropdownButtonFormField<String>(
         initialValue: _repeatFrequency,
@@ -5120,7 +5569,12 @@ class _CreateEventPageState extends State<CreateEventPage> {
             context.tr('beginnerFriendly'),
             style: const TextStyle(fontWeight: FontWeight.w700),
           ),
-          subtitle: Text(context.tr('beginnerFriendlyClaimHelp')),
+          subtitle: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: FormHelpButton(
+              message: context.tr('beginnerFriendlyClaimHelp'),
+            ),
+          ),
         ),
       ),
       const SizedBox(height: 18),
@@ -5172,13 +5626,23 @@ class _CreateEventPageState extends State<CreateEventPage> {
       setState(() => _step++);
       return;
     }
-    final priceAmount = parseFormattedAmount(_price.text);
-    if (priceAmount == null || priceAmount < 0) {
+    final manualAmount = _costChoice == 'manual'
+        ? parseFormattedAmount(_price.text)
+        : null;
+    if (_costChoice == 'manual' && (manualAmount == null || manualAmount < 0)) {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('请输入有效的预计人均费用')));
       return;
     }
+    final priceMin = switch (_costChoice) {
+      'free' => 0,
+      'above' => 50000,
+      'manual' => manualAmount!,
+      _ => int.parse(_costChoice),
+    };
+    final int? priceMax = _costChoice == 'above' ? null : priceMin;
+    final int? priceAmount = priceMax == priceMin ? priceMin : null;
     if (_repeatFrequency.isNotEmpty &&
         _repeatEndMode == 'until' &&
         _repeatUntil == null) {
@@ -5216,7 +5680,10 @@ class _CreateEventPageState extends State<CreateEventPage> {
         startsAt: _startsAt!,
         endsAt: _endsAt!,
         capacity: _capacity,
-        priceAmount: priceAmount,
+        priceMin: priceMin,
+        priceMax: priceMax,
+        minAge: _minAge,
+        maxAge: _maxAge,
         approvalRequired: _approval,
         repeatFrequency: _repeatFrequency.isEmpty ? null : _repeatFrequency,
         repeatCount: _repeatFrequency.isEmpty || _repeatEndMode == 'until'
@@ -5271,10 +5738,17 @@ class _CreateEventPageState extends State<CreateEventPage> {
         hostScore: 4.8,
         joined: 1,
         capacity: _capacity,
-        price: priceAmount == 0
-            ? '免费'
-            : '预计 ₩${formatThousands(priceAmount)}/人',
+        price: activityPriceRange(
+          context,
+          exactAmount: priceAmount,
+          minimum: priceMin,
+          maximum: priceMax,
+        ),
         priceAmount: priceAmount,
+        priceMin: priceMin,
+        priceMax: priceMax,
+        minAge: _minAge,
+        maxAge: _maxAge,
         approval: _approval,
         isOwned: true,
         startsAt: _startsAt,
@@ -5293,13 +5767,16 @@ class _CreateEventPageState extends State<CreateEventPage> {
     _title.clear();
     _description.clear();
     _meetingPoint.clear();
-    _price.text = '0';
+    _price.clear();
     setState(() {
       _publishing = false;
       _step = 0;
       _startsAt = null;
       _endsAt = null;
       _beginnerFriendly = false;
+      _costChoice = 'free';
+      _minAge = null;
+      _maxAge = null;
       _repeatFrequency = '';
       _repeatCount = 2;
       _repeatEndMode = 'count';
@@ -5440,14 +5917,11 @@ class ApprovalModeSelector extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
+          FormFieldLabel(
             context.tr('joiningMode'),
-            style: const TextStyle(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            context.tr(value ? 'joiningConfirmHelp' : 'joiningDirectHelp'),
-            style: const TextStyle(color: Colors.black54),
+            help: context.tr(
+              value ? 'joiningConfirmHelp' : 'joiningDirectHelp',
+            ),
           ),
           const SizedBox(height: 14),
           SizedBox(
@@ -5477,15 +5951,8 @@ class ApprovalModeSelector extends StatelessWidget {
   );
 }
 
-class FieldLabel extends StatelessWidget {
-  const FieldLabel(this.text, {super.key});
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Text(text, style: const TextStyle(fontWeight: FontWeight.w800)),
-  );
+class FieldLabel extends FormFieldLabel {
+  const FieldLabel(super.label, {super.help, super.key});
 }
 
 class _CategoryDropdown extends StatelessWidget {

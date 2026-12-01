@@ -199,7 +199,8 @@ public static class AdminEndpoints
             var rows = await db.QueryAsync(
                 """
                 SELECT e.id, e.title, e.status, e.visibility, e.city_code, e.district_code,
-                       e.capacity, e.approved_count, e.waitlist_count, e.price_amount,
+                       e.capacity, e.approved_count, e.waitlist_count,
+                       e.min_age, e.max_age, e.price_min, e.price_max, e.price_amount,
                        e.created_at, e.published_at, e.row_version, e.cover_media_id, e.cover_review_status,
                        COALESCE(e.custom_subcategory, c.name_zh_cn) AS category_name,
                        c.icon AS category_icon, (SELECT ea.image_url FROM emoji_asset ea WHERE ea.is_active AND (ea.key=c.icon_key OR ea.emoji=replace(replace(c.icon,'️',''),'︎','')) ORDER BY (ea.key=c.icon_key) DESC NULLS LAST LIMIT 1) AS category_icon_url,

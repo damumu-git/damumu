@@ -60,6 +60,7 @@ public static class ActivityQueries
                 WITH candidates AS (
                 SELECT e.id, e.recurrence_id, e.created_at, e.title, e.description, e.status, e.visibility, e.approval_mode,
                        e.min_participants, e.capacity, e.approved_count, e.waitlist_count,
+                       e.min_age, e.max_age,
                        e.price_min, e.price_max, e.price_amount,
                        e.price_currency, e.city_code, e.district_code, e.language_codes,
                        e.cover_media_id,
@@ -146,7 +147,7 @@ public static class ActivityQueries
                   AND (@city IS NULL OR e.city_code=@city)
                   AND (@district IS NULL OR e.district_code=@district OR municipality.code=@district)
                   AND (@categoryId IS NULL OR e.category_id=@categoryId OR c.parent_id=@categoryId)
-                  AND (@maxPrice IS NULL OR COALESCE(e.price_amount,e.price_max)<=@maxPrice)
+                  AND (@maxPrice IS NULL OR COALESCE(e.price_max,e.price_amount)<=@maxPrice)
                   AND (@q IS NULL OR e.title ILIKE '%' || @q || '%' OR e.description ILIKE '%' || @q || '%')
                   AND (@from IS NULL OR s.starts_at >= @from)
                   AND (@to IS NULL OR s.starts_at <= @to)

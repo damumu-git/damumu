@@ -18,15 +18,54 @@ bool expiredActivity(DateTime? endsAt, DateTime now) {
 String activityTime(BuildContext context, DateTime date) {
   final format = MaterialLocalizations.of(context);
   final localDate = date.toLocal();
-  final time = format.formatTimeOfDay(TimeOfDay.fromDateTime(localDate));
-  return '${format.formatMediumDate(localDate)} · $time';
+  final time =
+      '${localDate.hour.toString().padLeft(2, '0')}:${localDate.minute.toString().padLeft(2, '0')}';
+  return '${format.formatCompactDate(localDate)} · $time';
 }
 
 String activityPrice(BuildContext context, int amount) {
-  if (amount == 0) return context.tr('activityFree');
+  if (amount == 0) return context.tr('activityEstimatedFree');
   return context
       .tr('activityEstimatedCost')
       .replaceFirst('{amount}', formatThousands(amount));
+}
+
+String activityPriceRange(
+  BuildContext context, {
+  int? exactAmount,
+  int? minimum,
+  int? maximum,
+}) {
+  if (exactAmount != null) return activityPrice(context, exactAmount);
+  if (minimum != null && maximum == null) {
+    return context
+        .tr('activityEstimatedCostAbove')
+        .replaceFirst('{amount}', formatThousands(minimum));
+  }
+  if (minimum != null && maximum != null && minimum != maximum) {
+    return context
+        .tr('activityEstimatedCostRange')
+        .replaceFirst('{min}', formatThousands(minimum))
+        .replaceFirst('{max}', formatThousands(maximum));
+  }
+  return activityPrice(context, minimum ?? maximum ?? 0);
+}
+
+String activityAgeRange(BuildContext context, int? minimum, int? maximum) {
+  if (minimum == null && maximum == null) return context.tr('activityAllAges');
+  if (minimum != null && maximum == null) {
+    return context.tr('activityAgeAtLeast').replaceFirst('{age}', '$minimum');
+  }
+  if (minimum == null) {
+    return context.tr('activityAgeAtMost').replaceFirst('{age}', '$maximum');
+  }
+  if (minimum == maximum) {
+    return context.tr('activityAgeExact').replaceFirst('{age}', '$minimum');
+  }
+  return context
+      .tr('activityAgeBetween')
+      .replaceFirst('{min}', '$minimum')
+      .replaceFirst('{max}', '$maximum');
 }
 
 String formatThousands(int amount) => amount.toString().replaceAllMapped(
@@ -138,8 +177,10 @@ class ActivityListTags extends StatelessWidget {
         label,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: Theme.of(context).textTheme.labelSmall
-            ?.copyWith(color: ink, fontWeight: FontWeight.w700),
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          color: ink,
+          fontWeight: FontWeight.w700,
+        ),
       ),
     );
     return Wrap(

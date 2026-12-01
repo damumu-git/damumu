@@ -26,6 +26,7 @@ Admin 不直接连接 PostgreSQL；它通过本地 REST API 访问数据库。
 
 - `GET /api/v1/events/{id}` 的 `data.item.viewer_can_open_chat` 控制客户端群聊入口，`data.feedback.eligible` 控制活动评价。实际进入群聊通过 `GET /api/v1/events/{id}/conversation` 重新检查资格。
 - 数据库变更以 [有序 SQL 迁移](Migrations/) 为准，当前生产迁移和运行版本见 [项目状态](../docs/STATUS.md)。发布按 [部署指南](../deploy/README.md#更新与回滚) 执行。
+- 迁移 `046_event_age_cost_ranges.sql` 允许活动建议年龄的任一边为空，并允许 `price_max` 为空表示开放费用区间。精确费用继续令 `price_min = price_max = price_amount`；例如“50,000 以上”保存为 `price_min=50000, price_max=NULL, price_amount=NULL`，以兼容旧精确金额数据并避免把区间误报成定价。
 
 ## 可选：独立的本地 Docker 环境
 

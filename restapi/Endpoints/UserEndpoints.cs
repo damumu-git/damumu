@@ -364,7 +364,8 @@ public static class UserEndpoints
                        {ActivityQueries.SeriesActivity},
                        {ActivityQueries.CoverCategoryCodes},
                        e.city_code, e.district_code, e.approval_mode,
-                       e.capacity, e.approved_count, e.price_amount, e.price_currency,
+                       e.capacity, e.approved_count, e.min_age, e.max_age,
+                       e.price_min, e.price_max, e.price_amount, e.price_currency,
                        CASE WHEN e.organizer_user_id=@userId THEN (
                            SELECT count(*) FROM event_member applicant
                            WHERE applicant.event_id=e.id AND applicant.status='applied' AND applicant.left_at IS NULL

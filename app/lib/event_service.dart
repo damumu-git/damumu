@@ -621,7 +621,10 @@ class EventService {
     required DateTime startsAt,
     required DateTime endsAt,
     required int capacity,
-    required int priceAmount,
+    required int priceMin,
+    required int? priceMax,
+    int? minAge,
+    int? maxAge,
     required bool approvalRequired,
     required bool beginnerFriendly,
     String? meetingPoint,
@@ -657,9 +660,10 @@ class EventService {
             'repeatUntil': repeatUntil?.toUtc().toIso8601String(),
             'beginnerFriendly': beginnerFriendly,
             'visibility': 'public',
-            'minAge': 14,
-            'priceMin': priceAmount,
-            'priceMax': priceAmount,
+            'minAge': minAge,
+            'maxAge': maxAge,
+            'priceMin': priceMin,
+            'priceMax': priceMax,
             'priceCurrency': 'KRW',
             'languageCodes': ['zh-CN'],
             if (meetingPoint != null && meetingPoint.trim().isNotEmpty)
@@ -679,5 +683,36 @@ class EventService {
       beginnerFriendly: data['beginnerFriendly'] == true,
       beginnerFriendlyVerified: data['beginnerFriendlyVerified'] == true,
     );
+  }
+
+  static Future<Map<String, dynamic>> updateParticipationSettings({
+    required String token,
+    required String eventId,
+    required int rowVersion,
+    required int priceMin,
+    required int? priceMax,
+    required int? minAge,
+    required int? maxAge,
+  }) async {
+    final response = await SessionTransport.client
+        .patch(
+          Uri.parse('$_apiBase/events/$eventId'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $token',
+          },
+          body: jsonEncode({
+            'rowVersion': rowVersion,
+            'updateAgeRange': true,
+            'minAge': minAge,
+            'maxAge': maxAge,
+            'updatePriceRange': true,
+            'priceMin': priceMin,
+            'priceMax': priceMax,
+          }),
+        )
+        .timeout(const Duration(seconds: 10));
+    return (_decodeResponse(response, '活动设置没有保存，请稍后再试')['data'] as Map)
+        .cast<String, dynamic>();
   }
 }

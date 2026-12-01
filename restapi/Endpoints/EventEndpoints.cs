@@ -38,6 +38,7 @@ public static class EventEndpoints
                 $"""
                 SELECT e.id, e.title, e.description, e.status, e.visibility, e.approval_mode,
                        e.min_participants, e.capacity, e.approved_count, e.waitlist_count,
+                       e.min_age, e.max_age,
                        e.price_min, e.price_max, e.price_amount,
                        e.price_currency, e.city_code, e.district_code, e.language_codes,
                        e.cover_media_id,
@@ -340,7 +341,9 @@ public static class EventEndpoints
                 LIMIT 3
                 """, new { id }, ct);
             profile["activities"] = await db.QueryAsync($"""
-                SELECT e.id,e.status AS event_status,e.title,e.description,e.price_amount,e.approved_count,e.capacity,
+                SELECT e.id,e.status AS event_status,e.title,e.description,
+                       e.min_age,e.max_age,e.price_min,e.price_max,e.price_amount,
+                       e.approved_count,e.capacity,
                        COALESCE(e.custom_subcategory, c.name_zh_cn) AS category_name,
                        {ActivityQueries.CoverCategoryCodes},
                        {ActivityQueries.CoverThumbnail},
@@ -471,6 +474,16 @@ public static class EventEndpoints
             }
             else if (request.CustomSubcategory is not null)
                 throw new ApiException(400, "category_required", "修改小分类时请同时选择分类");
+            if (request.UpdateAgeRange)
+            {
+                if (request.MinAge is < PrivacyRules.MinimumAge || request.MaxAge is < PrivacyRules.MinimumAge ||
+                    (request.MinAge.HasValue && request.MaxAge.HasValue && request.MinAge > request.MaxAge))
+                    throw new ApiException(400, "age_range_invalid", "建议参加年龄范围无效");
+            }
+            if (request.UpdatePriceRange &&
+                (request.PriceMin is null || request.PriceMin < 0 ||
+                 (request.PriceMax.HasValue && request.PriceMax < request.PriceMin)))
+                throw new ApiException(400, "price_range_invalid", "人均费用范围无效");
             var item = await db.QueryOneAsync(
                 """
                 UPDATE event
@@ -483,10 +496,18 @@ public static class EventEndpoints
                     approval_mode=COALESCE(@approvalMode, approval_mode),
                     beginner_friendly_claimed=COALESCE(@beginnerFriendly, beginner_friendly_claimed),
                     visibility=COALESCE(@visibility, visibility),
+                    min_age=CASE WHEN @updateAgeRange THEN @minAge ELSE min_age END,
+                    max_age=CASE WHEN @updateAgeRange THEN @maxAge ELSE max_age END,
+                    price_min=CASE WHEN @updatePriceRange THEN @priceMin ELSE price_min END,
+                    price_max=CASE WHEN @updatePriceRange THEN @priceMax ELSE price_max END,
+                    price_amount=CASE WHEN @updatePriceRange THEN
+                        CASE WHEN @priceMax IS NOT NULL AND @priceMin=@priceMax THEN @priceMin ELSE NULL END
+                        ELSE price_amount END,
                     row_version=row_version
                 WHERE id=@id AND organizer_user_id=@userId AND deleted_at IS NULL
                   AND row_version=@rowVersion
                 RETURNING id, title, description, status, capacity, approval_mode,
+                          min_age, max_age, price_min, price_max, price_amount, price_currency,
                           beginner_friendly_claimed, visibility, row_version, updated_at
                 """, new
                 {
@@ -500,6 +521,12 @@ public static class EventEndpoints
                     request.ApprovalMode,
                     request.BeginnerFriendly,
                     request.Visibility,
+                    request.UpdateAgeRange,
+                    request.MinAge,
+                    request.MaxAge,
+                    request.UpdatePriceRange,
+                    request.PriceMin,
+                    request.PriceMax,
                     request.RowVersion
                 }, ct);
             if (item is null)
@@ -779,11 +806,12 @@ public static class EventEndpoints
             throw new ApiException(400, "approval_mode_invalid", "请选择有效的报名方式");
         if (request.EndsAt <= request.StartsAt)
             throw new ApiException(400, "invalid_schedule", "结束时间必须晚于开始时间");
-        if (request.MinAge is < PrivacyRules.MinimumAge)
-            throw new ApiException(400, "invalid_minimum_age", "活动最低年龄不能小于14周岁");
+        if (request.MinAge is < PrivacyRules.MinimumAge || request.MaxAge is < PrivacyRules.MinimumAge ||
+            (request.MinAge.HasValue && request.MaxAge.HasValue && request.MinAge > request.MaxAge))
+            throw new ApiException(400, "age_range_invalid", "建议参加年龄范围无效");
         if (request.MinParticipants < 2 || request.Capacity < request.MinParticipants)
             throw new ApiException(400, "capacity_invalid", "人数范围无效");
-        if (request.PriceMin < 0 || request.PriceMax < request.PriceMin)
+        if (request.PriceMin < 0 || (request.PriceMax.HasValue && request.PriceMax < request.PriceMin))
             throw new ApiException(400, "price_range_invalid", "人均费用范围无效");
         var categorySelectable = await db.ScalarAsync<int>(
             "SELECT count(*) FROM category WHERE id=@categoryId AND level=2 AND is_active",
@@ -855,7 +883,9 @@ public static class EventEndpoints
                     @eventId, @userId, @categoryId, @customSubcategory, @placeId, @coverMediaId, @title, @description, @recurrenceId, @recurrenceIndex,
                     @cityCode, @districtCode, 'published', now(), @visibility, @approvalMode,
                     @beginnerFriendly, @minParticipants, @capacity, 1, @minAge, @maxAge,
-                    @priceMin, @priceMax, @priceMin, @priceCurrency, @languageCodes,
+                    @priceMin, @priceMax,
+                    CASE WHEN @priceMax IS NOT NULL AND @priceMin=@priceMax THEN @priceMin ELSE NULL END,
+                    @priceCurrency, @languageCodes,
                     @announcement, @organizerNote, 'not_required'
                 )
                 RETURNING id
@@ -888,7 +918,7 @@ public static class EventEndpoints
                 beginnerFriendly = request.BeginnerFriendly,
                 request.MinParticipants,
                 request.Capacity,
-                minAge = request.MinAge ?? PrivacyRules.MinimumAge,
+                request.MinAge,
                 request.MaxAge,
                 request.PriceMin,
                 request.PriceMax,
@@ -949,7 +979,7 @@ public sealed record CreateEventRequest(
     short? MinAge,
     short? MaxAge,
     decimal PriceMin,
-    decimal PriceMax,
+    decimal? PriceMax,
     string? PriceCurrency,
     bool BeginnerFriendly,
     string? Announcement,
@@ -971,7 +1001,13 @@ public sealed record UpdateEventRequest(
     bool? BeginnerFriendly,
     string? Visibility,
     long RowVersion,
-    string? CustomSubcategory);
+    string? CustomSubcategory,
+    bool UpdateAgeRange = false,
+    short? MinAge = null,
+    short? MaxAge = null,
+    bool UpdatePriceRange = false,
+    decimal? PriceMin = null,
+    decimal? PriceMax = null);
 public sealed record ReplaceEventCoverRequest(Guid CoverMediaId);
 public sealed record CancelEventRequest(string Reason);
 public sealed record JoinEventRequest(short PartySize, string? Note, bool ShareContact);

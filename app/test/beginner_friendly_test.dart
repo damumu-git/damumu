@@ -38,7 +38,8 @@ void main() {
           startsAt: DateTime.utc(2026, 10, 1, 10),
           endsAt: DateTime.utc(2026, 10, 1, 12),
           capacity: 8,
-          priceAmount: 0,
+          priceMin: 0,
+          priceMax: 0,
           approvalRequired: true,
           beginnerFriendly: beginnerFriendly,
         );

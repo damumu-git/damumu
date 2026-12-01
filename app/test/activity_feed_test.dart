@@ -161,15 +161,17 @@ void main() {
               hasMore: false,
             ),
       );
-      final image = tester.widget<Image>(
+      final images = tester.widgetList<Image>(
         find.descendant(
           of: find.byType(ListTile),
           matching: find.byType(Image),
         ),
       );
       expect(
-        image.image,
-        const AssetImage('assets/activity-covers/sub/exhibition.webp'),
+        images.map((image) => image.image),
+        contains(
+          const AssetImage('assets/activity-covers/sub/exhibition.webp'),
+        ),
       );
     },
   );

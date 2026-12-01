@@ -205,9 +205,9 @@ const dates = new Intl.DateTimeFormat("zh-CN", {
   timeZone: "Asia/Seoul",
   month: "long",
   day: "numeric",
-  weekday: "short",
   hour: "2-digit",
   minute: "2-digit",
+  hour12: false,
 });
 function time(value) {
   const date = new Date(value);
@@ -217,12 +217,18 @@ function time(value) {
 }
 
 function cost(item) {
-  const amount = item.price_amount ?? item.price_max;
-  return amount == null
-    ? "费用待定"
-    : amount === 0
-      ? "免费"
-      : "预计 ₩" + Number(amount).toLocaleString("ko-KR") + "/人";
+  const exact = item.price_amount;
+  const minimum = item.price_min;
+  const maximum = item.price_max;
+  const won = (value) => Number(value).toLocaleString("ko-KR");
+  if (exact === 0 || (exact == null && minimum === 0 && maximum === 0))
+    return "预计人均：免费";
+  if (exact != null) return "预计人均：" + won(exact);
+  if (minimum != null && maximum == null)
+    return "预计人均：" + won(minimum) + " 以上";
+  if (minimum != null && maximum != null)
+    return "预计人均：" + won(minimum) + "–" + won(maximum);
+  return "费用待定";
 }
 
 const coverKinds = new Set([
