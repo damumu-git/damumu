@@ -114,6 +114,13 @@ td:last-child, th:last-child { border-right: 0; }
 tbody tr:nth-child(even) { background: #fafbfd; }
 tbody tr:hover { background: #edf4fd; }
 .identity strong, .event-name strong { font-size: 13px; font-weight: 500; }
+.member-level-image { object-fit: contain; flex-shrink: 0; }
+.member-badge-editor { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 5px; }
+.member-badge-editor legend { padding: 0 5px; font-weight: 600; }
+.member-badge-previews, .member-badge-upload { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.member-badge-previews > span { display: inline-flex; align-items: center; gap: 7px; min-height: 60px; padding: 6px 10px; border-radius: 4px; background: var(--mint); }
+.member-badge-upload > .file-picker { flex: 1 1 230px; }
+.member-badge-editor p { margin: 0; }
 .identity small, .event-name small, .cell-note, .block-note { font-size: 11px; color: #8190a0; }
 .row-actions button, .category-actions > button, .emoji-tile button { min-height: 30px; padding: 5px 9px; border: 1px solid #d7dfe8; border-radius: 4px; color: #34639b; background: #fff; font-weight: 400; }
 .row-actions button:hover, .category-actions > button:hover, .emoji-tile button:hover { background: #edf4fd; border-color: #a8c6e8; }

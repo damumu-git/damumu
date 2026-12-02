@@ -1056,6 +1056,19 @@ dialog.avatar-crop-dialog {
   font-size: clamp(1.05rem, 4vw, 1.45rem);
   font-weight: 750;
 }
+.profile-level-medal {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-block: 0.75rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: 12px;
+  background: var(--accent-tint);
+}
+.profile-level-medal .member-medal { flex: 0 0 auto; width: 56px; height: 56px; object-fit: contain; }
+.profile-level-medal > div { min-width: 0; overflow-wrap: anywhere; }
+.profile-level-medal span { display: block; color: var(--muted); font-size: 0.8rem; }
+.profile-level-medal strong { display: block; }
 .personal-card .activity-facts dd {
   white-space: pre-wrap;
 }
@@ -2484,22 +2497,6 @@ dialog.avatar-crop-dialog {
 .community-help-trigger { display: inline-grid; place-items: center; width: 2rem; height: 2rem; border: 1px solid currentColor; border-radius: 50%; background: #fff; color: var(--blue); font-size: 1rem; font-weight: 800; cursor: pointer; }
 .community-help-dialog h2, .community-help-dialog h3 { margin: 0; }
 .community-help-dialog p { margin: 0.4rem 0 0.9rem; }
-.member-medal.starter-medal {
-  display: inline-grid;
-  place-items: center;
-  border-radius: 50%;
-  background: #174d88;
-  flex: none;
-}
-.starter-medal::before {
-  content: '';
-  display: block;
-  width: 55%;
-  height: 45%;
-  border-radius: 75% 0 75% 0;
-  background: white;
-  transform: rotate(-12deg);
-}
 .my-activity-roles {
   position: sticky;
   top: var(--my-activity-sticky-top, 0px);

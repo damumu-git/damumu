@@ -1,7 +1,8 @@
 import { useContext, useEffect, useState } from 'react'
 import { AdminRole } from './admin-role.js'
 import { useAdminDialog } from './admin-dialog-context'
-import { EmojiAssetSelect, EmojiIcon } from './EmojiAssets.jsx'
+import { EmojiAssetImage, EmojiAssetSelect } from './EmojiAssets.jsx'
+import { FilePicker } from './AdminControls.jsx'
 import { api } from './api'
 
 function useLevels() {
@@ -15,14 +16,47 @@ function useLevels() {
   return { levels: resource ?? [], loading: resource === null && !error, error, load }
 }
 
-function LevelBadge({ level }) {
-  return <EmojiIcon emoji={['🌱', '🏅', '🏅', '🏆'][level.level - 1] ?? '🏆'} url={level.badge_url} size={24} />
+function LevelBadge({ level, size = 24 }) {
+  const fallbackRank = Math.min(level.level ?? 4, 4)
+  return <EmojiAssetImage assetKey={level.badge_key} uploadedUrl={level.badge_url} size={size}
+    fallback={`${import.meta.env.BASE_URL}brand/level-${fallbackRank}.webp`} />
 }
 
 function LevelEditor({ level, busy, onSave, onCancel }) {
   const [badgeKey, setBadgeKey] = useState(level.badge_key ?? null)
+  const [file, setFile] = useState(null)
+  const [uploaded, setUploaded] = useState(null)
+  const [uploading, setUploading] = useState(false)
+  const [uploadError, setUploadError] = useState('')
+  const preview = { ...level, badge_key: badgeKey, badge_url: badgeKey === uploaded?.key
+    ? uploaded.image_url : badgeKey && badgeKey === level.badge_key ? level.badge_url : null }
+
+  async function uploadBadge() {
+    if (!file || uploading || busy) return
+    setUploading(true)
+    setUploadError('')
+    try {
+      const id = crypto.randomUUID().replaceAll('-', '')
+      const form = new FormData()
+      form.set('key', `level-badge-${id}`)
+      form.set('emoji', `badge:${id.slice(0, 24)}`)
+      form.set('name', `${level.name_zh_cn || '新等级'}徽章`)
+      form.set('image', file)
+      const { data } = await api.uploadEmojiAsset(form)
+      setUploaded(data)
+      setBadgeKey(data.key)
+      setFile(null)
+      window.dispatchEvent(new Event('emoji-assets-changed'))
+    } catch (error) {
+      setUploadError(error.message)
+    } finally {
+      setUploading(false)
+    }
+  }
+
   function submit(event) {
     event.preventDefault()
+    if (uploading || busy) return
     const data = new FormData(event.currentTarget)
     onSave({
       nameZhCn: data.get('zh').trim(),
@@ -42,7 +76,6 @@ function LevelEditor({ level, busy, onSave, onCancel }) {
       <label>中文名称<input name="zh" defaultValue={level.name_zh_cn} required maxLength={40} /></label>
       <label>英文名称<input name="en" defaultValue={level.name_en_us} required maxLength={40} /></label>
       <label>韩文名称<input name="ko" defaultValue={level.name_ko_kr} required maxLength={40} /></label>
-      <label>徽章图标<EmojiAssetSelect value={badgeKey} onChange={setBadgeKey} emptyLabel="使用默认徽章" /></label>
       <label>同时开放场数<input name="open" type="number" min="0" max="1000" defaultValue={level.open_limit ?? 0} required /></label>
       <label>每 30 天发布场数<input name="monthly" type="number" min="0" max="1000" defaultValue={level.monthly_limit ?? 0} required /></label>
       <label>每个定期计划最多场数<select name="recurring" defaultValue={level.recurring_limit ?? 0}>
@@ -54,10 +87,27 @@ function LevelEditor({ level, busy, onSave, onCancel }) {
         <label><input type="checkbox" name="groups" defaultChecked={level.can_create_groups} /> 允许创建活动小组</label>
       </div>
     </div>
-    <p className="muted">发布配额填 0 表示暂停发布。徽章可从「图标素材」选择，上传新图标后也可在此使用。</p>
+    <fieldset className="member-badge-editor" disabled={busy || uploading}>
+      <legend>等级徽章</legend>
+      <div className="member-badge-previews" aria-label="徽章显示预览">
+        <span><LevelBadge level={preview} size={18} /> 名称旁</span>
+        <span><LevelBadge level={preview} size={56} /> 个人资料</span>
+      </div>
+      <label>选用徽章<EmojiAssetSelect value={badgeKey} onChange={setBadgeKey} emptyLabel="使用默认徽章" /></label>
+      <div className="member-badge-upload">
+        <FilePicker key={uploaded?.key ?? 'initial'} accept="image/png" label="上传等级徽章" buttonText="选择 64×64 PNG" disabled={busy || uploading}
+          onChange={(event) => { setFile(event.target.files?.[0] ?? null); setUploadError('') }} />
+        <button type="button" className="button secondary" disabled={!file || busy || uploading} onClick={uploadBadge}>
+          {uploading ? '正在上传…' : '上传并选用'}
+        </button>
+      </div>
+      {uploadError && <p role="alert">{uploadError}</p>}
+      {uploaded && badgeKey === uploaded.key && <p role="status">新徽章已选用，保存等级后生效。</p>}
+    </fieldset>
+    <p className="muted">发布配额填 0 表示暂停发布。</p>
     <div className="row-actions">
-      <button type="submit" className="button primary" disabled={busy}>保存等级</button>
-      <button type="button" className="button secondary" disabled={busy} onClick={onCancel}>取消</button>
+      <button type="submit" className="button primary" disabled={busy || uploading}>保存等级</button>
+      <button type="button" className="button secondary" disabled={busy || uploading} onClick={onCancel}>取消</button>
     </div>
   </form>
 }
@@ -114,7 +164,7 @@ export default function MemberLevels() {
           <td>{[level.can_create_series && '系列', level.can_create_groups && '小组', level.recurring_limit > 0 && `定期活动（${level.recurring_limit} 场）`].filter(Boolean).join(' · ') || '—'}</td>
           <td>{level.grant_count}</td>
           {role === 'owner' && <td>{!level.archived_at && <div className="row-actions">
-            <button type="button" disabled={busy} onClick={() => setEditing(level)}>编辑</button>
+            <button type="button" disabled={busy} onClick={() => setEditing(level)}>编辑等级与徽章</button>
             {level.level > 4 && <button type="button" disabled={busy || Number(level.grant_count) > 0} onClick={() => archive(level)} title={Number(level.grant_count) > 0 ? '先在用户详情撤回手动授予' : undefined}>归档</button>}
           </div>}</td>}
         </tr>)}</tbody>

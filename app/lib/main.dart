@@ -4047,18 +4047,9 @@ class _PublicUserProfilePageState extends State<PublicUserProfilePage> {
                             ),
                       ),
                       const SizedBox(height: 6),
-                      Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        alignment: WrapAlignment.center,
-                        spacing: 4,
-                        children: [
-                          MemberLevelBadge(profile['member_level']),
-                          MemberLevelGuideButton(
-                            profileLevel: (profile['member_level'] as num?)
-                                ?.toInt(),
-                            foreground: Colors.white,
-                          ),
-                        ],
+                      MemberLevelGuideButton(
+                        profileLevel: (profile['member_level'] as num?)?.toInt(),
+                        foreground: Colors.white,
                       ),
                       const SizedBox(height: 6),
                       Text(
@@ -4079,6 +4070,11 @@ class _PublicUserProfilePageState extends State<PublicUserProfilePage> {
                     ],
                   ),
                 ),
+                if (profile['member_level'] != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: ProfileLevelMedal(profile['member_level']),
+                  ),
                 if (auth.token != null && auth.user?.id != widget.userId)
                   DirectContactActions(
                     token: auth.token!,
@@ -8391,15 +8387,8 @@ class ProfilePage extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(height: 4),
-                          Wrap(
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: 4,
-                            children: [
-                              MemberLevelBadge(user.memberLevel),
-                              MemberLevelGuideButton(
-                                profileLevel: user.memberLevel,
-                              ),
-                            ],
+                          MemberLevelGuideButton(
+                            profileLevel: user.memberLevel,
                           ),
                           Text(user.email),
                         ],
@@ -8415,6 +8404,10 @@ class ProfilePage extends StatelessWidget {
                 const SizedBox(height: 18),
                 const Divider(),
                 const SizedBox(height: 12),
+                if ((user.memberLevel ?? 0) > 0) ...[
+                  ProfileLevelMedal(user.memberLevel),
+                  const SizedBox(height: 12),
+                ],
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: [

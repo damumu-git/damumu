@@ -41,6 +41,15 @@ export function EmojiAssetSelect({ value, onChange, emptyLabel = '按 Emoji 自�
   </select>
 }
 
+export function EmojiAssetImage({ assetKey, uploadedUrl, fallback, size }) {
+  const assets = useContext(Assets)
+  const url = uploadedUrl || assets.find((item) => item.key === assetKey)?.image_url
+  const [failed, setFailed] = useState('')
+  const src = url && url !== failed ? mediaUrl(url) : fallback
+  return <img className="member-level-image" src={src} width={size} height={size} alt=""
+    onError={() => { if (url && url !== failed) setFailed(url) }} />
+}
+
 export function EmojiAssetManager() {
   const [rows, setRows] = useState([])
   const [error, setError] = useState('')

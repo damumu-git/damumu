@@ -292,11 +292,6 @@ const brandAssets = "/assets/damumu-brand/";
 
 function memberMedal(rank) {
   const fallback = () => {
-    if (rank === 1) {
-      const badge = node("span", null, "member-medal starter-medal");
-      badge.setAttribute("aria-hidden", "true");
-      return badge;
-    }
     const image = node("img", null, "member-medal");
     image.src = brandAssets + "level-" + Math.min(rank, 4) + ".webp";
     image.alt = "";
@@ -326,12 +321,23 @@ function memberName(name, level) {
   return label;
 }
 
-function profileMemberLevel(level) {
+function profileMemberLevelGuide(level) {
   const row = node("div", null, "profile-member-level");
   const guide = button("等级说明", () => showMemberLevelGuide(Number(level)), "text-button member-level-help");
   guide.setAttribute("aria-haspopup", "dialog");
-  row.append(memberBadge(level), guide);
+  row.append(guide);
   return row;
+}
+
+function profileLevelMedal(level) {
+  const rank = Number(level);
+  const definition = memberLevels.get(rank);
+  if (!definition) return document.createDocumentFragment();
+  const panel = node("div", null, "profile-level-medal");
+  const label = node("div");
+  label.append(node("span", "资料等级"), node("strong", definition.name));
+  panel.append(memberMedal(rank), label);
+  return panel;
 }
 
 function showMemberLevelGuide(profileLevel) {
@@ -1830,9 +1836,9 @@ async function showSettings() {
   const nickname = node("h2");
   nickname.append(memberName(session.user.nickname || "搭木木用户", account?.memberLevel ?? profile?.member_level));
   identityText.append(nickname,
-    profileMemberLevel(account?.memberLevel ?? profile?.member_level), systemButton, avatarButton, avatarInput, avatarStatus);
+    profileMemberLevelGuide(account?.memberLevel ?? profile?.member_level), systemButton, avatarButton, avatarInput, avatarStatus);
   identity.append(avatar, identityText);
-  info.append(identity);
+  info.append(identity, profileLevelMedal(account?.memberLevel ?? profile?.member_level));
   const stats = node("dl", null, "personal-stats");
   for (const [label, count] of [
     ["已报名", account?.joined_count],
@@ -1974,7 +1980,8 @@ async function showPerson(id) {
       avatar.alt = "";
       identity.append(avatar);
     }
-    identity.append(heading, profileMemberLevel(user.member_level), node("p", "获赞 " + (user.like_count ?? 0), "meta"));
+    identity.append(heading, profileMemberLevelGuide(user.member_level), profileLevelMedal(user.member_level),
+      node("p", "获赞 " + (user.like_count ?? 0), "meta"));
     if (user.bio) identity.append(node("p", user.bio, "detail-copy"));
     if (user.home_region_name)
       identity.append(node("p", "常驻 · " + [user.home_parent_name, user.home_region_name].filter(Boolean).join(" · "), "profile-region"));

@@ -8,6 +8,31 @@ import 'package:zaihandazi/member_level_catalog.dart';
 import 'package:zaihandazi/member_level_guide.dart';
 
 void main() {
+  testWidgets('the original newcomer medal also appears at profile size', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              RankedMemberName('New member', level: 1),
+              ProfileLevelMedal(1),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Profile level'), findsOneWidget);
+    expect(find.text('Newcomer'), findsOneWidget);
+    final medals = tester.widgetList<Image>(find.byType(Image));
+    expect(medals.map((image) => image.width), [18.0, 56.0]);
+    expect(
+      medals.map((image) => image.image),
+      everyElement(const AssetImage('assets/damumu-brand/level-1.webp')),
+    );
+  });
+
   testWidgets(
     'the guide opens at the profile level and shows each medal and quota',
     (tester) async {

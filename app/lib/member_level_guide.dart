@@ -25,24 +25,55 @@ class MemberMedal extends StatelessWidget {
     return _defaultMedal();
   }
 
-  Widget _defaultMedal() {
-    if (rank == 1) {
-      return Container(
-        width: size,
-        height: size,
-        decoration: const BoxDecoration(
-          color: Color(0xFF174D88),
-          shape: BoxShape.circle,
-        ),
-        alignment: Alignment.center,
-        child: Icon(Icons.eco, size: size * .76, color: Colors.white),
-      );
-    }
-    return Image.asset(
-      'assets/damumu-brand/level-${rank.clamp(1, 4)}.webp',
-      height: size,
-      width: size,
-      excludeFromSemantics: true,
+  Widget _defaultMedal() => Image.asset(
+    'assets/damumu-brand/level-${rank.clamp(1, 4)}.webp',
+    height: size,
+    width: size,
+    fit: BoxFit.contain,
+    excludeFromSemantics: true,
+  );
+}
+
+class ProfileLevelMedal extends StatelessWidget {
+  const ProfileLevelMedal(this.level, {super.key});
+
+  final Object? level;
+
+  @override
+  Widget build(BuildContext context) {
+    final rank = (level as num?)?.toInt();
+    if (rank == null || rank < 1) return const SizedBox.shrink();
+    final definition = MemberLevelCatalog.of(context)[rank];
+    if (rank > 4 && definition == null) return const SizedBox.shrink();
+    return Container(
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: Row(
+        children: [
+          MemberMedal(rank: rank, size: 56),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  context.tr('memberLevelGuideProfileRank'),
+                  style: Theme.of(context).textTheme.labelMedium,
+                ),
+                Text(
+                  _levelName(context, rank, definition),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -235,8 +266,9 @@ class _MemberLevelGuideState extends State<_MemberLevelGuide> {
                     ),
                   ),
                   IconButton(
-                    tooltip: MaterialLocalizations.of(context)
-                        .closeButtonTooltip,
+                    tooltip: MaterialLocalizations.of(
+                      context,
+                    ).closeButtonTooltip,
                     onPressed: () => Navigator.of(context).pop(),
                     icon: const Icon(Icons.close),
                   ),
