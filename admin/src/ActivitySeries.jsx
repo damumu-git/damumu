@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from './api'
 import { LocalListTools } from './AdminListFilters.jsx'
+import { formatDate } from './admin-date.js'
 
 export default function ActivitySeries() {
   const [rows, setRows] = useState(null)
@@ -55,7 +56,7 @@ export default function ActivitySeries() {
           row.nickname, row.user_id, row.region_name, row.region_name_ko_kr, row.region_name_en_us, row.region_code, row.body]}>
         {(visible) => <ul>{visible.map((row) => <li key={row.id}>
         <strong>{row.kind === 'venue' ? '场地合作' : '组织者申请'} · {row.region_name}</strong>
-        <p>{row.body}</p><small>{row.nickname || row.user_id} · {new Date(row.created_at).toLocaleString()}</small>
+        <p>{row.body}</p><small>{row.nickname || row.user_id} · {formatDate(row.created_at, { precision: 'second' })}</small>
       </li>)}</ul>}
       </LocalListTools>}
     </section>

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { formatDate } from './admin-date.js'
 
 export function useListOrder() {
   const [order, setOrder] = useState({})
@@ -28,13 +29,9 @@ export function orderedRows(rows, order) {
   })
 }
 
-const koreaDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' })
-
 export function inDateRange(value, dates) {
   if (!dates.dateFrom && !dates.dateTo) return true
-  if (!value) return false
-  const instant = new Date(value)
-  if (!Number.isFinite(instant.valueOf())) return false
-  const date = koreaDate.format(instant)
-  return (!dates.dateFrom || date >= dates.dateFrom) && (!dates.dateTo || date <= dates.dateTo)
+  const date = formatDate(value, { precision: 'date' })
+  return date !== '—' &&
+    (!dates.dateFrom || date >= dates.dateFrom) && (!dates.dateTo || date <= dates.dateTo)
 }

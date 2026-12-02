@@ -41,7 +41,7 @@ html, body, .admin-shell { background: var(--canvas); }
 .topbar { position: sticky; top: 0; z-index: 10; min-height: 64px; padding: 10px 24px; background: #fff; backdrop-filter: none; }
 .breadcrumb { font-size: 10px; letter-spacing: 0; }
 .topbar h1 { margin: 1px 0 0; font-size: 18px; font-weight: 600; line-height: 1.4; }
-.today { font-size: 12px; }
+.today { font-size: 12px; white-space: nowrap; }
 .top-actions { gap: 12px; }
 .announcement-button { min-height: 34px; padding: 7px 13px; border-radius: 4px; background: var(--primary); color: #fff; border-color: var(--primary); font-weight: 500; }
 .announcement-button:hover { background: #1257a4; }

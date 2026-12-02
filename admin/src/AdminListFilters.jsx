@@ -51,8 +51,11 @@ export function LocalListTools({ rows, columns, searchFields, dateField, dateLab
 
 export function DateRangeFilter({ label = '日期', value, onApply }) {
   const [draft, setDraft] = useState(value)
+  const { dateFrom, dateTo } = value
+  const applied = dateFrom && dateTo ? `${dateFrom} 至 ${dateTo}`
+    : dateFrom ? `${dateFrom} 起` : dateTo ? `截至 ${dateTo}` : null
   return <details className="admin-date-filter">
-    <summary>筛选 · 详细查询{value.dateFrom || value.dateTo ? '（已应用）' : ''}</summary>
+    <summary>筛选 · 详细查询{applied && ` · ${applied}`}</summary>
     <form className="filter-bar" onSubmit={(event) => {
       event.preventDefault()
       onApply(draft)

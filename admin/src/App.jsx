@@ -11,6 +11,7 @@ import { API_BASE, api, mediaUrl } from './api'
 import { ListPager, PagedItems } from './ListPager.jsx'
 import { DateRangeFilter, ListSortOptions, LocalListTools, SortHeader } from './AdminListFilters.jsx'
 import { inDateRange, matchesListSearch, orderedRows, useListOrder } from './admin-list-model.js'
+import { formatDate } from './admin-date.js'
 import './App.css'
 import './preview-theme.css'
 
@@ -77,16 +78,6 @@ function UserAvatar({ user, large = false }) {
         : (user.nickname ?? '慕').slice(0, 1)}
     </span>
   )
-}
-
-const formatDate = (value, withTime = true) => {
-  if (!value) return '—'
-  const date = new Date(value)
-  return new Intl.DateTimeFormat('zh-CN', {
-    month: '2-digit',
-    day: '2-digit',
-    ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {}),
-  }).format(date)
 }
 
 const compactNumber = (value) =>
@@ -222,7 +213,7 @@ function Dashboard() {
                   <i className="user-bar" style={{ height: `${Math.max(4, Number(item.users) / maxTrend * 100)}%` }} />
                   <i className="join-bar" style={{ height: `${Math.max(4, Number(item.applications) / maxTrend * 100)}%` }} />
                 </div>
-                <span>{formatDate(item.day, false)}</span>
+                <time dateTime={item.day}>{formatDate(item.day, { precision: 'date' })}</time>
               </div>
             ))}
           </div>
@@ -1227,7 +1218,7 @@ function EventLogPage() {
           <thead><tr><SortHeader field="date" order={order} onSort={(key) => { setOrder(key); setCursors([null]) }}>时间</SortHeader><SortHeader field="level" order={order} onSort={(key) => { setOrder(key); setCursors([null]) }}>级别</SortHeader><SortHeader field="route" order={order} onSort={(key) => { setOrder(key); setCursors([null]) }}>来源 / 接口</SortHeader><SortHeader field="code" order={order} onSort={(key) => { setOrder(key); setCursors([null]) }}>错误代码</SortHeader><SortHeader field="trace" order={order} onSort={(key) => { setOrder(key); setCursors([null]) }}>追踪编号</SortHeader></tr></thead>
           <tbody>{rows.map((row) => (
             <tr key={row.id}>
-              <td><time dateTime={row.occurred_at}>{new Date(row.occurred_at).toLocaleString('zh-CN', { hour12: false })}</time></td>
+              <td><time dateTime={row.occurred_at}>{formatDate(row.occurred_at, { precision: 'second' })}</time></td>
               <td>{row.level === 'error' ? '错误' : '警告'}</td>
               <td><strong>{row.source}</strong><br /><code>{[row.http_method, row.route].filter(Boolean).join(' ') || '—'}</code></td>
               <td><code>{row.status_code ? `${row.status_code} ` : ''}{row.code}</code>
@@ -1410,7 +1401,7 @@ function App() {
       <main className="main-panel">
         <header className="topbar">
           <div className="title-row"><button className="menu-button" aria-label="切换菜单" aria-expanded={mobileNav} onClick={() => setMobileNav(!mobileNav)}><AdminNavIcon name="menu" /></button><div><span className="breadcrumb">搭木木 / 运营管理</span><h1>{current.label}</h1></div></div>
-          <div className="top-actions"><span className="today">{new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'short' }).format(new Date())}</span><button className="announcement-button" onClick={() => setAnnouncement(true)}>发布公告</button><div className="admin-avatar">管</div></div>
+          <div className="top-actions"><span className="today">{formatDate(new Date(), { precision: 'date', withWeekday: true })}</span><button className="announcement-button" onClick={() => setAnnouncement(true)}>发布公告</button><div className="admin-avatar">管</div></div>
         </header>
         <div className="page-content"><ActivePage pendingCovers={pendingCovers} onOpenMessages={openEventMessages} messageEventFilter={messageEventFilter} onClearMessageEventFilter={() => setMessageEventFilter(null)} /></div>
       </main>
