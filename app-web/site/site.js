@@ -19,6 +19,7 @@ const appStoreLinks = [
 const oauth = "/api/v1/auth/web";
 const $ = (selector, root = document) => root.querySelector(selector);
 const dialog = $("#dialog");
+const dialogTitle = $("#dialog-title", dialog);
 const panel = $("#panel");
 const page = $("#page");
 const browse = $("#browse");
@@ -345,7 +346,7 @@ function showMemberLevelGuide(profileLevel) {
   const brand = node("img", null, "member-guide-brand");
   brand.src = brandAssets + "app-icon.png";
   brand.alt = "DAMUMU";
-  content.querySelector("h2").prepend(brand);
+  dialogTitle.prepend(brand);
   const steps = node("div", null, "member-guide-steps");
   steps.setAttribute("role", "group");
   steps.setAttribute("aria-label", "查看各等级");
@@ -592,15 +593,18 @@ function show(title, layout = "reading", modal = false, deferred = false) {
     null,
     modal ? "dialog-body" : "page-content " + layout,
   );
-  const heading = node(modal ? "h2" : "h1", title);
-  heading.id = modal ? "dialog-title" : "page-title";
-  content.append(heading);
+  if (!modal) {
+    const heading = node("h1", title);
+    heading.id = "page-title";
+    content.append(heading);
+  }
   if (deferred) return content;
   dialogRequest++;
   if (modal) {
+    dialogTitle.textContent = title;
     panel.replaceChildren(content);
     if (!dialog.open) dialog.showModal();
-    dialog.scrollTop = 0;
+    panel.scrollTop = 0;
   } else {
     if (dialog.open) dialog.close();
     browse.hidden = true;

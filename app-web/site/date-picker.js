@@ -45,7 +45,7 @@ export function setupSchedulePicker(form, parent, { node, button }) {
   const title = node("h3");
   title.id = "schedule-picker-title";
   const header = node("header", null, "browse-dialog-header");
-  const close = button("×", () => dialog.close(), "browse-close");
+  const close = button("", () => dialog.close(), "dialog-close");
   close.setAttribute("aria-label", "关闭时间选择");
   header.append(title, close);
   const body = node("div", null, "browse-dialog-body");

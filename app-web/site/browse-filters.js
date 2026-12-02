@@ -25,7 +25,7 @@ export function createBrowseFilters({ node, button, changed }) {
     const header = node("header", null, "browse-dialog-header");
     const heading = node("h3", title);
     heading.id = id + "-title";
-    const close = button("×", () => dialog.close(), "browse-close");
+    const close = button("", () => dialog.close(), "dialog-close");
     close.setAttribute("aria-label", "关闭" + title);
     header.append(heading, close);
     const body = node("div", null, "browse-dialog-body");

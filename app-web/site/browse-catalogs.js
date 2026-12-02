@@ -68,7 +68,7 @@ export function addCommunityHelp({ node, button }, heading, kind) {
   dialog.setAttribute("aria-labelledby", headingId);
   const dialogTitle = node("h2", title);
   dialogTitle.id = headingId;
-  const close = button("×", () => dialog.close(), "browse-close");
+  const close = button("", () => dialog.close(), "dialog-close");
   close.setAttribute("aria-label", "关闭说明");
   const header = node("header", null, "browse-dialog-header");
   header.append(dialogTitle, close);

@@ -507,22 +507,46 @@ dialog {
 dialog::backdrop {
   background: #101530a0;
 }
-dialog .close {
-  position: sticky;
-  top: 0.75rem;
-  float: right;
-  margin: 0.75rem 0.75rem -3rem 0;
-  z-index: 2;
-  width: 37px;
-  height: 37px;
+#dialog[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+}
+.dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1.1rem 0.85rem clamp(1rem, 5vw, 2.2rem);
+  border-bottom: 1px solid var(--line);
+}
+.dialog-header h2 { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+#panel { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.dialog-close {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  padding: 0;
   border: 1px solid var(--line);
   border-radius: 50%;
   background: #fff;
-  font-size: 1.4rem;
-  color: #20283d;
+  color: var(--ink);
 }
+.dialog-close:hover { background: #f4f6fa; }
+.dialog-close::before, .dialog-close::after {
+  content: "";
+  grid-area: 1 / 1;
+  width: 16px;
+  height: 1.5px;
+  border-radius: 1px;
+  background: currentColor;
+}
+.dialog-close::before { transform: rotate(45deg); }
+.dialog-close::after { transform: rotate(-45deg); }
 .dialog-body {
-  padding: clamp(1rem, 5vw, 2.2rem);
+  padding: 0.9rem clamp(1rem, 5vw, 2.2rem) clamp(1rem, 5vw, 2.2rem);
   overflow-wrap: anywhere;
 }
 .dialog-body h2 {
