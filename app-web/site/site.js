@@ -262,38 +262,66 @@ function renderAvatar(container, user) {
     container.append(image);
   }
 }
-const memberLevels = [
+let memberLevels = new Map([
   { name: "萌新搭", condition: "注册即获得", open: 2, recent: 4 },
   { name: "小搭主", condition: "成功组织 ≥3 场", open: 3, recent: 6 },
   { name: "优搭主", condition: "成功组织 ≥10 场且活动获赞 >50，或通过本人确认", open: 5, recent: 10, recurring: 4 },
   { name: "金牌搭主", condition: "成功组织 ≥10 场、活动获赞 >50，并通过本人确认", open: 10, recent: 30, recurring: 12 },
-];
+].map((item, index) => [index + 1, {...item, series: Boolean(item.recurring), groups: Boolean(item.recurring)}]));
+
+async function loadMemberLevels() {
+  try {
+    const rows = await request("/member-levels", { signal: AbortSignal.timeout(3000) });
+    if (!Array.isArray(rows) || !rows.length) return;
+    memberLevels = new Map(rows.map((row) => [row.level, {
+      name: row.name_zh_cn,
+      condition: memberLevels.get(row.level)?.condition ?? "由管理员授予",
+      badge: uploadedImage(row.badge_url),
+      open: row.open_limit,
+      recent: row.monthly_limit,
+      recurring: row.recurring_limit,
+      series: row.can_create_series,
+      groups: row.can_create_groups,
+    }]));
+  } catch {
+    // The built-in catalog also supports older API deployments.
+  }
+}
 
 const brandAssets = "/assets/damumu-brand/";
 
 function memberMedal(rank) {
-  if (rank === 1) {
-    const badge = node("span", null, "member-medal starter-medal");
-    badge.setAttribute("aria-hidden", "true");
-    return badge;
-  }
+  const fallback = () => {
+    if (rank === 1) {
+      const badge = node("span", null, "member-medal starter-medal");
+      badge.setAttribute("aria-hidden", "true");
+      return badge;
+    }
+    const image = node("img", null, "member-medal");
+    image.src = brandAssets + "level-" + Math.min(rank, 4) + ".webp";
+    image.alt = "";
+    return image;
+  };
+  const badge = memberLevels.get(rank)?.badge;
+  if (!badge) return fallback();
   const image = node("img", null, "member-medal");
-  image.src = brandAssets + "level-" + rank + ".webp";
+  image.src = badge;
   image.alt = "";
+  image.addEventListener("error", () => image.replaceWith(fallback()), { once: true });
   return image;
 }
 
 function memberBadge(level) {
   const rank = Number(level);
-  const item = memberLevels[rank - 1];
+  const item = memberLevels.get(rank);
   if (!item) return "";
-  return node("span", item.name, "member-badge member-level-" + rank);
+  return node("span", item.name, "member-badge member-level-" + Math.min(rank, 4));
 }
 
 function memberName(name, level) {
   const label = node("span", null, "ranked-member-name");
   const rank = Number(level);
-  if (memberLevels[rank - 1]) label.append(memberMedal(rank));
+  if (memberLevels.get(rank)) label.append(memberMedal(rank));
   label.append(node("span", name));
   return label;
 }
@@ -317,19 +345,18 @@ function showMemberLevelGuide(profileLevel) {
   steps.setAttribute("aria-label", "查看各等级");
   const detail = node("section", null, "member-guide-detail");
   detail.setAttribute("aria-live", "polite");
-  const controls = memberLevels.map((item, index) => {
-    const rank = index + 1;
-    const control = button("", () => select(rank), "member-guide-step member-guide-step-" + rank);
+  const controls = new Map([...memberLevels].map(([rank, item]) => {
+    const control = button("", () => select(rank), "member-guide-step member-guide-step-" + Math.min(rank, 4));
     const crest = node("span", null, "member-guide-tread");
     crest.append(memberMedal(rank), node("span", "Lv" + rank));
     control.append(crest, node("span", item.name, "member-step-label"));
     if (rank === profileLevel) control.setAttribute("aria-current", "step");
     steps.append(control);
-    return control;
-  });
+    return [rank, control];
+  }));
   function select(rank) {
-    controls.forEach((control, index) => control.setAttribute("aria-pressed", String(index + 1 === rank)));
-    const item = memberLevels[rank - 1];
+    controls.forEach((control, key) => control.setAttribute("aria-pressed", String(key === rank)));
+    const item = memberLevels.get(rank);
     const title = node("h3", item.name);
     if (rank === profileLevel) title.append(node("span", "资料等级", "member-guide-current"));
     const quotas = node("div", null, "member-guide-numbers");
@@ -339,10 +366,11 @@ function showMemberLevelGuide(profileLevel) {
       quotas.append(quota);
     }
     detail.replaceChildren(title, node("p", item.condition), quotas);
-    if (item.recurring)
-      detail.append(node("p", "可创建系列、小组及定期活动 · 每计划最多 " + item.recurring + " 场", "meta"));
+    const permissions = [item.series && "可创建活动系列", item.groups && "可创建活动小组",
+      item.recurring > 0 && ("可发布定期活动，每计划最多 " + item.recurring + " 场")].filter(Boolean);
+    if (permissions.length) detail.append(node("p", permissions.join(" · "), "meta"));
   }
-  select(memberLevels[profileLevel - 1] ? profileLevel : 1);
+  select(memberLevels.has(profileLevel) ? profileLevel : memberLevels.keys().next().value);
   content.append(
     steps,
     detail,
@@ -2501,6 +2529,8 @@ window.setInterval(() => {
   }
 }, 45_000);
 installSelectMenus();
-request("/me").then((user) => setSession({ user }))
-  .catch(() => setSession(null))
-  .finally(() => route());
+await Promise.all([
+  request("/me").then((user) => setSession({ user })).catch(() => setSession(null)),
+  loadMemberLevels(),
+]);
+route();

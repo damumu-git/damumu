@@ -286,6 +286,7 @@ api.MapSessionEndpoints();
 api.MapGovernanceEndpoints();
 api.MapFeedbackEndpoints();
 api.MapAdminEndpoints();
+api.MapMemberLevelEndpoints();
 api.MapSuggestionEndpoints();
 api.MapContentFilterEndpoints();
 api.MapRealtimeEndpoints();

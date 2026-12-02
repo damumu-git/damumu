@@ -6,6 +6,9 @@ namespace Muda.Api;
 public static class ApiSupport
 {
     private static readonly object BearerUserKey = new();
+    private static readonly object AdminAccountKey = new();
+
+    internal static Guid AdminAccountId(HttpContext context) => (Guid)context.Items[AdminAccountKey]!;
 
     public static IResult Ok(object? data, object? meta = null) =>
         new MediaJsonResult(new { data, meta, error = (object?)null, traceId = Activity.Current?.Id });
@@ -41,12 +44,14 @@ public static class ApiSupport
             var security = context.RequestServices.GetRequiredService<AdminSecurity>();
             var account = await security.CurrentAsync(context, context.RequestAborted)
                 ?? throw new ApiException(401, "admin_unauthorized", "请登录管理员账号");
+            context.Items[AdminAccountKey] = account["id"];
             context.Response.Headers.CacheControl = "private,no-store";
             var role = (string)account["role"]!;
             var write = context.Request.Method is not ("GET" or "HEAD");
             var ownerOnly = context.Request.Path.StartsWithSegments("/api/v1/admin/feature-flags")
                 || context.Request.Path.StartsWithSegments("/api/v1/admin/settings")
                 || context.Request.Path.StartsWithSegments("/api/v1/admin/categories")
+                || context.Request.Path.StartsWithSegments("/api/v1/admin/member-levels")
                 || context.Request.Path.StartsWithSegments("/api/v1/admin/regions")
                 || context.Request.Path.StartsWithSegments("/api/v1/admin/system-avatars")
                 || context.Request.Path.StartsWithSegments("/api/v1/admin/emoji-assets")

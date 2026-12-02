@@ -80,7 +80,7 @@ public static class ActivitySeriesEndpoints
         api.MapPost("/series", async (SeriesInput input, HttpContext context, Db db, CancellationToken ct) =>
         {
             var viewer = ApiSupport.RequireUserId(context);
-            await MemberPrivileges.RequireCommunityCreatorAsync(db, viewer, ct);
+            await MemberPrivileges.RequireSeriesCreatorAsync(db, viewer, ct);
             var title = input.Title?.Trim();
             var description = input.Description?.Trim();
             if (title is null or { Length: < 2 or > 100 } || description is null or { Length: < 2 or > 1000 })

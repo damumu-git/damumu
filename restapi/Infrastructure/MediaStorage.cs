@@ -11,7 +11,7 @@ public sealed class MediaStorage
         "organizer_avatar", "sender_avatar", "peer_avatar", "event_avatar", "coverUrl", "cover_url",
         "coverOriginalUrl", "cover_original_url", "mediaUrl", "media_url",
         "mediaThumbnailUrl", "media_thumbnail_url", "icon_url", "category_icon_url",
-        "cover_image_url", "category_cover_url"
+        "cover_image_url", "category_cover_url", "badge_url"
     };
 
     public string RootPath { get; }
