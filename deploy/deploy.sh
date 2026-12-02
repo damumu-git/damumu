@@ -314,10 +314,22 @@ if [[ "$CHECK_PUBLIC" == true ]]; then
   curl --fail --silent --show-error --max-time 20 https://api.damumu.com/api/v1/health >/dev/null
   curl --fail --silent --show-error --max-time 20 \
     https://api.damumu.com/uploads/system-avatars/green-sprout.jpg >/dev/null
-  admin_status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
-    --max-time 20 https://admin.damumu.com/healthz)"
-  [[ "$admin_status" == "401" ]] || \
-    die "Admin public protection check expected HTTP 401, received ${admin_status}."
+  curl --fail --silent --show-error --max-time 20 https://admin.damumu.com/healthz >/dev/null
+  curl --fail --silent --show-error --max-time 20 https://admin.damumu.com/ >/dev/null
+  for admin_path in /api/v1/admin-auth/session /api/v1/admin/dashboard; do
+    admin_response="$(curl --silent --show-error --dump-header - --output /dev/null \
+      --write-out '%{http_code}' --max-time 20 "https://admin.damumu.com${admin_path}")"
+    admin_status="${admin_response##*$'\n'}"
+    [[ "$admin_status" == "401" ]] || \
+      die "Anonymous Admin request to ${admin_path} expected HTTP 401, received ${admin_status}."
+    if grep -qi '^www-authenticate:' <<< "$admin_response"; then
+      die "Admin request to ${admin_path} still issues a browser authentication challenge."
+    fi
+    public_status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+      --max-time 20 "https://api.damumu.com${admin_path}")"
+    [[ "$public_status" == "404" ]] || \
+      die "Public API request to ${admin_path} expected HTTP 404, received ${public_status}."
+  done
 fi
 
 if [[ "$PRUNE_IMAGES" == true ]]; then

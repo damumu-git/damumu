@@ -156,14 +156,6 @@ openssl rand -hex 32
 
 不要把 `.env`、Firebase 服务账号或数据库密码提交到 Git。
 
-为测试阶段 Admin 设置额外的 Basic Auth：
-
-```bash
-sudo htpasswd -c /etc/nginx/.htpasswd-damumu-admin damumu-admin
-sudo chmod 640 /etc/nginx/.htpasswd-damumu-admin
-sudo chown root:www-data /etc/nginx/.htpasswd-damumu-admin
-```
-
 首次签发证书前安装 HTTP 引导配置，并构建四个容器：
 
 ```bash
@@ -224,12 +216,15 @@ curl --fail http://127.0.0.1:8080/api/v1/health
 curl --fail http://127.0.0.1:8082/healthz
 curl --fail https://app.damumu.com/healthz
 curl --fail https://api.damumu.com/api/v1/health
-curl --fail -u damumu-admin https://admin.damumu.com/healthz
+curl --fail https://admin.damumu.com/healthz
+curl --fail https://admin.damumu.com/
+curl --include https://admin.damumu.com/api/v1/admin-auth/session
+curl --include https://admin.damumu.com/api/v1/admin/dashboard
 ```
 
 `app.damumu.com` 提供独立产品主页，不提供 Flutter Web App。Admin 位于
-`admin.damumu.com`，整个域名先通过 Nginx Basic Auth；Admin 浏览器使用同源
-`/api/v1` 访问管理 API。公共 `api.damumu.com` 拒绝 `/api/v1/admin/`，Android/iOS
+`admin.damumu.com`。匿名访问首页直接显示管理员登录表单，以上两个同源接口均应返回
+HTTP 401，且响应头不包含 `WWW-Authenticate`。公共 `api.damumu.com` 拒绝管理认证与管理 API 路径，Android/iOS
 App 使用 `https://api.damumu.com/api/v1` 及同源 WebSocket 地址。发布 App 时传入：
 
 ```bash
@@ -292,10 +287,9 @@ Pull Request 创建 revert、合并回 `main`，再运行 `damumu-deploy`。如�
 
 ## 当前安全边界
 
-- 这是测试部署。Admin 静态 API Key 会编译进 Admin 前端，因此必须保留 Basic Auth。
-- Admin 前端通过 `admin.damumu.com/api/v1` 同源访问管理 API；公共 API 域名拒绝
-  `/api/v1/admin/`，不得改成从浏览器跨域直连公共 Admin API。
-- 正式上线前需实现管理员登录、短时 Cookie、RBAC 和二次验证，移除浏览器内静态 Key。
+- Admin 使用管理员账号、密码和 TOTP。服务端使用短时 Cookie 校验会话和角色。
+- Admin 前端通过 `admin.damumu.com/api/v1` 同源访问管理 API。公共 API 域名拒绝
+  `/api/v1/admin/` 和 `/api/v1/admin-auth/`。
 - Firebase 服务账号必须作为服务器外部秘密挂载；本编排在未配置时保持 FCM 关闭。
 ## 公开活动翻译试用
 

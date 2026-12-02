@@ -61,7 +61,7 @@ damumu-deploy-migration
 docker compose --env-file deploy/.env -f deploy/compose.yaml run --rm --no-deps api   --create-admin owner owner
 ~~~
 
-终端隐藏密码输入，随后显示一次身份验证器设置地址及密钥。将它添加到身份验证器并妥善保管。通过原有 Admin 入口访问验证后，再用新账号、密码、验证码登录。
+终端隐藏密码输入，随后显示一次身份验证器设置地址及密钥。将它添加到身份验证器并妥善保管。在 Admin 登录页用新账号、密码和验证码登录。
 
 额外账号可用同一命令创建，最后参数支持 owner、moderator、viewer。owner 可执行全部操作，moderator 处理内容及用户治理，全局配置和公告写入需要 owner，viewer 只读。操作审计依据服务器核验的账号，忽略浏览器提供的操作人 ID。
 
@@ -84,6 +84,6 @@ docker compose --env-file deploy/.env -f deploy/compose.yaml run --rm --no-deps 
 
 ## 网络边界与持续检查
 
-保留 Nginx Basic Auth 测试入口保护。数据库和容器端口限本机及指定私有网络，SSH 使用密钥并限制来源。应用数据库角色不能有 superuser、createdb、createrole 权限，实际服务器配置需在发布前核对。
+保留 `www.damumu.com` 测试入口保护。Admin 通过应用层的密码、TOTP 和服务端会话验证管理权限，同源代理继续限制登录请求频率，公共 API 域名拒绝管理路由。数据库和容器端口限本机及指定私有网络，SSH 使用密钥并限制来源。应用数据库角色不能有 superuser、createdb、createrole 权限，实际服务器配置需在发布前核对。
 
 代码中的 IP、账号、上传、并发及 WebSocket 限额限制应用层滥用。云端大流量防护、外部告警渠道及异地备份，需按服务器及预算另行配置。

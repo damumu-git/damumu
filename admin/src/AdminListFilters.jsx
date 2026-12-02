@@ -1,21 +1,33 @@
 import { useState } from 'react'
 import { inDateRange, matchesListSearch, orderedRows, useListOrder } from './admin-list-model.js'
 
+function SortArrow({ direction }) {
+  return <svg className="list-sort-arrow" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+    <path d={direction === 'desc' ? 'M8 3.5v9m-3.5-3.5L8 12.5 11.5 9' : 'M8 12.5v-9M4.5 7 8 3.5 11.5 7'} />
+  </svg>
+}
+
 export function SortHeader({ field, order, onSort, children }) {
-  const active = order.sort === field
-  return <th aria-sort={active ? order.direction === 'asc' ? 'ascending' : 'descending' : 'none'}>
-    <button type="button" className="list-sort" onClick={() => onSort(field)}>
-      {children} <span aria-hidden="true">{active ? order.direction === 'asc' ? '↑' : '↓' : '↕'}</span>
+  const direction = order.sort === field ? order.direction : null
+  const ariaSort = direction === 'asc' ? 'ascending' : direction === 'desc' ? 'descending' : undefined
+  return <th scope="col" className="sortable-header" aria-sort={ariaSort}>
+    <button type="button" className="sortable-header-button" onClick={() => onSort(field)}>
+      <span>{children}</span>
+      <SortArrow direction={direction} />
     </button>
   </th>
 }
 
 export function ListSortOptions({ columns, order, onSort }) {
   return <div className="list-sort-options" role="group" aria-label="排序">
-    {columns.map(([field, label]) => <button type="button" className="list-sort"
-      key={field} aria-pressed={order.sort === field} onClick={() => onSort(field)}>
-      {label} {order.sort === field ? order.direction === 'asc' ? '↑' : '↓' : '↕'}
-    </button>)}
+    {columns.map(([field, label]) => {
+      const direction = order.sort === field ? order.direction : null
+      return <button type="button" className="list-sort" key={field} aria-pressed={Boolean(direction)}
+        aria-label={direction ? `${label}，${direction === 'asc' ? '升序' : '降序'}` : label}
+        onClick={() => onSort(field)}>
+        {label}{direction && <SortArrow direction={direction} />}
+      </button>
+    })}
   </div>
 }
 
