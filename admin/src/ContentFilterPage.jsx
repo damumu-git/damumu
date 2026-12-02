@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from './api'
 import { LocalListTools, SortHeader } from './AdminListFilters.jsx'
+import { formatDate } from './admin-date.js'
 
 export default function ContentFilterPage() {
   const [terms, setTerms] = useState(null)
@@ -52,7 +53,7 @@ export default function ContentFilterPage() {
         <tbody>{visible.map((entry) => (
           <tr key={entry.term}>
             <td>{entry.term}</td><td>{entry.is_enabled ? '已启用' : '已停用'}</td>
-            <td>{entry.updated_at ? new Date(entry.updated_at).toLocaleString() : '—'}</td>
+            <td>{formatDate(entry.updated_at, { precision: 'second' })}</td>
             <td><button className="button secondary" type="button" disabled={pending}
               onClick={() => save(entry.term, !entry.is_enabled)}>
               {entry.is_enabled ? '停用' : '启用'}
