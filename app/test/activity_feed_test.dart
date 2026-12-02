@@ -219,6 +219,54 @@ void main() {
     },
   );
 
+  testWidgets(
+    'discovery shows an in-progress label only for active time slots',
+    (tester) async {
+      final now = DateTime.now();
+      await mount(
+        tester,
+        ({
+          latitude,
+          longitude,
+          city,
+          district,
+          required limit,
+          cursor,
+        }) async => ActivityPage(
+          items: [
+            {
+              'id': 'running-activity',
+              'title': 'Running activity',
+              'capacity': 10,
+              'starts_at': now
+                  .subtract(const Duration(hours: 1))
+                  .toIso8601String(),
+              'ends_at': now.add(const Duration(hours: 1)).toIso8601String(),
+            },
+            {
+              'id': 'upcoming-activity',
+              'title': 'Upcoming activity',
+              'capacity': 10,
+              'starts_at': now.add(const Duration(hours: 2)).toIso8601String(),
+              'ends_at': now.add(const Duration(hours: 3)).toIso8601String(),
+            },
+          ],
+          nextCursor: null,
+          hasMore: false,
+        ),
+      );
+      final card = find.ancestor(
+        of: find.text('Running activity'),
+        matching: find.byType(Card),
+      );
+      expect(
+        find.descendant(of: card, matching: find.text('进行中')),
+        findsOneWidget,
+      );
+      expect(find.text('进行中'), findsOneWidget);
+    },
+  );
+
   testWidgets('activity detail reuses the category cover and home icons', (
     tester,
   ) async {

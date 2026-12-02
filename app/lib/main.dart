@@ -336,9 +336,14 @@ class EventItem {
   final DateTime? endsAt;
   bool get isPast => endsAt != null && !endsAt!.isAfter(DateTime.now());
   bool get isExpired => expiredActivity(endsAt, DateTime.now());
-  bool get isInProgress {
-    final now = DateTime.now();
-    return startsAt?.isAfter(now) == false && endsAt?.isAfter(now) == true;
+  bool get isInProgress => isInProgressAt(DateTime.now());
+  bool isInProgressAt(DateTime now) {
+    final status =
+        localizedContent?['event_status'] ?? localizedContent?['status'];
+    return status != 'cancelled' &&
+        status != 'completed' &&
+        startsAt?.isAfter(now) == false &&
+        endsAt?.isAfter(now) == true;
   }
 
   final bool beginnerFriendly;
@@ -522,6 +527,7 @@ class _AppShellState extends State<AppShell> {
   String? _districtCode;
   StreamSubscription<RealtimeEvent>? _realtimeSubscription;
   StreamSubscription<void>? _pushSubscription;
+  Timer? _activityStatusTimer;
 
   Future<bool> _selectHome() async {
     if (_index == 2 && !await _createKey.currentState!._confirmLeave()) {
@@ -591,6 +597,9 @@ class _AppShellState extends State<AppShell> {
     super.initState();
     _activeShell = this;
     _events = List<EventItem>.of(widget.initialEvents ?? const []);
+    _activityStatusTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted && (_index == 0 || _index == 1)) setState(() {});
+    });
     _eventsLoading = widget.loadRemoteEvents;
     if (widget.loadRemoteEvents || widget.eventLoader != null) _loadEvents();
     _realtimeSubscription = RealtimeService.instance.events.listen((_) {
@@ -629,6 +638,7 @@ class _AppShellState extends State<AppShell> {
       );
     }
     if (identical(_activeShell, this)) _activeShell = null;
+    _activityStatusTimer?.cancel();
     _realtimeSubscription?.cancel();
     _pushSubscription?.cancel();
     unawaited(RealtimeService.instance.stop());
@@ -1719,6 +1729,10 @@ class _WebEventCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall,
                   ),
+                  if (event.isInProgress) ...[
+                    const SizedBox(height: 4),
+                    const _ActivityInProgressPill(),
+                  ],
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 5,
@@ -2196,8 +2210,7 @@ class EventCard extends StatelessWidget {
                   spacing: 7,
                   runSpacing: 7,
                   children: [
-                    if (event.isInProgress)
-                      _Pill(context.tr('activityInProgress'), green: true),
+                    if (event.isInProgress) const _ActivityInProgressPill(),
                     if (event.organizerRiskTag != null)
                       _RiskPill(
                         text: feedbackTagLabel(
@@ -2914,6 +2927,7 @@ class _DiscoverActivityCard extends StatelessWidget {
                     runSpacing: 6,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
+                      if (event.isInProgress) const _ActivityInProgressPill(),
                       _Pill(
                         joinable
                             ? context.tr('discoverOpen')
@@ -4335,6 +4349,35 @@ class _Pill extends StatelessWidget {
         color: green ? _green : _ink,
         fontWeight: FontWeight.w600,
       ),
+    ),
+  );
+}
+
+class _ActivityInProgressPill extends StatelessWidget {
+  const _ActivityInProgressPill();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    decoration: BoxDecoration(
+      color: const Color(0xFFE6F5EB),
+      borderRadius: BorderRadius.circular(7),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.circle, size: 6, color: Color(0xFF206540)),
+        const SizedBox(width: 5),
+        Flexible(
+          child: Text(
+            context.tr('activityInProgress'),
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              color: const Color(0xFF206540),
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
     ),
   );
 }
@@ -7296,184 +7339,193 @@ class _ChatPageState extends State<ChatPage> {
                 )
               : _messages.isEmpty
               ? Center(child: Text(context.tr('emptyChat')))
-              : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
-                  reverse: true,
-                  itemCount: _messages.length + (_hasMore ? 1 : 0),
-                  itemBuilder: (_, index) {
-                    if (index == _messages.length) {
-                      return Center(
-                        child: TextButton.icon(
-                          onPressed: _loadingOlder ? null : _loadOlder,
-                          icon: _loadingOlder
-                              ? const SizedBox.square(
-                                  dimension: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Icon(Icons.history),
-                          label: Text(context.tr('loadOlderMessages')),
-                        ),
-                      );
-                    }
-                    final messageIndex = _messages.length - index - 1;
-                    final message = _messages[messageIndex];
-                    if (message.messageType == 'event_cancelled') {
-                      return EventCancellationNotice(reason: message.body);
-                    }
-                    if (message.senderUserId == null ||
-                        message.messageType == 'system') {
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Center(
-                          child: Text(
-                            '${context.tr('platformReminder')}: ${message.body}',
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: Colors.black54),
+              : Align(
+                  alignment: Alignment.topCenter,
+                  child: ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
+                    shrinkWrap: true,
+                    reverse: true,
+                    itemCount: _messages.length + (_hasMore ? 1 : 0),
+                    itemBuilder: (_, index) {
+                      if (index == _messages.length) {
+                        return Center(
+                          child: TextButton.icon(
+                            onPressed: _loadingOlder ? null : _loadOlder,
+                            icon: _loadingOlder
+                                ? const SizedBox.square(
+                                    dimension: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.history),
+                            label: Text(context.tr('loadOlderMessages')),
                           ),
+                        );
+                      }
+                      final messageIndex = _messages.length - index - 1;
+                      final message = _messages[messageIndex];
+                      if (message.messageType == 'event_cancelled') {
+                        return EventCancellationNotice(reason: message.body);
+                      }
+                      if (message.senderUserId == null ||
+                          message.messageType == 'system') {
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Center(
+                            child: Text(
+                              '${context.tr('platformReminder')}: ${message.body}',
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: Colors.black54),
+                            ),
+                          ),
+                        );
+                      }
+                      final viewer = AuthScope.of(context).user;
+                      final mine = message.senderUserId == viewer?.id;
+                      final Widget bubble =
+                          message.messageType == 'activity_share' &&
+                              message.recalledAt == null
+                          ? Align(
+                              alignment: mine
+                                  ? Alignment.centerRight
+                                  : Alignment.centerLeft,
+                              child: Card(
+                                clipBehavior: Clip.antiAlias,
+                                child: ListTile(
+                                  leading: message.activityCoverUrl == null
+                                      ? const Icon(Icons.event_outlined)
+                                      : ClipRRect(
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
+                                          child: Image.network(
+                                            message.activityCoverUrl!,
+                                            width: 58,
+                                            errorBuilder: (_, _, _) =>
+                                                const Icon(
+                                                  Icons.event_outlined,
+                                                ),
+                                            height: 58,
+                                            fit: BoxFit.cover,
+                                            headers: privateImageHeaders(
+                                              context,
+                                              message.activityCoverUrl!,
+                                            ),
+                                          ),
+                                        ),
+                                  title: message.activityId == null
+                                      ? Text(
+                                          message.activityTitle ??
+                                              context.tr(
+                                                'friendActivityUnavailable',
+                                              ),
+                                        )
+                                      : OutlinedButton(
+                                          onPressed: () => _openSeriesEvent(
+                                            context,
+                                            message.activityId!,
+                                          ),
+                                          child: Text(
+                                            message.activityTitle ??
+                                                context.tr('activityShared'),
+                                          ),
+                                        ),
+                                  subtitle: Text(
+                                    [
+                                          if (message.activityStartsAt != null)
+                                            MaterialLocalizations.of(
+                                              context,
+                                            ).formatMediumDate(
+                                              message.activityStartsAt!,
+                                            ),
+                                          message.activityCategory,
+                                          message.activityOrganizer,
+                                        ]
+                                        .whereType<String>()
+                                        .where((value) => value.isNotEmpty)
+                                        .join(' · '),
+                                  ),
+                                  onLongPress: () =>
+                                      _showMessageActions(message),
+                                ),
+                              ),
+                            )
+                          : _Bubble(
+                              key: ValueKey(message.id),
+                              text: message.recalledAt == null
+                                  ? message.body
+                                  : context.tr('messageRecalled'),
+                              mine: mine,
+                              sender: message.senderName,
+                              senderLevel: message.senderLevel,
+                              pending: message.pending,
+                              failed: message.failed,
+                              recalled: message.recalledAt != null,
+                              mediaUrl:
+                                  message.mediaThumbnailUrl ?? message.mediaUrl,
+                              mediaPreviewUrl: message.mediaUrl,
+                              replyText: message.replyToMessageId == null
+                                  ? null
+                                  : (message.replyToBody ??
+                                        context.tr('messageRecalled')),
+                              onLongPress: message.pending
+                                  ? () => _deliverPending(message)
+                                  : () => _showMessageActions(message),
+                            );
+                      if (message.senderUserId == null) {
+                        return bubble;
+                      }
+                      final avatar = IconButton(
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 40,
+                          minHeight: 40,
+                        ),
+                        tooltip: context.tr('viewSenderProfile'),
+                        onPressed: () =>
+                            _openMemberPerson(context, message.senderUserId!),
+                        icon: UserAvatarImage(
+                          nickname:
+                              message.senderName ??
+                              (mine ? viewer?.nickname ?? '' : ''),
+                          radius: 17,
+                          avatarUrl:
+                              message.senderAvatar ??
+                              (mine
+                                  ? viewer?.avatarImageUrl ?? viewer?.avatarUrl
+                                  : null),
                         ),
                       );
-                    }
-                    final viewer = AuthScope.of(context).user;
-                    final mine = message.senderUserId == viewer?.id;
-                    final Widget bubble =
-                        message.messageType == 'activity_share' &&
-                            message.recalledAt == null
-                        ? Align(
-                            alignment: mine
-                                ? Alignment.centerRight
-                                : Alignment.centerLeft,
-                            child: Card(
-                              clipBehavior: Clip.antiAlias,
-                              child: ListTile(
-                                leading: message.activityCoverUrl == null
-                                    ? const Icon(Icons.event_outlined)
-                                    : ClipRRect(
-                                        borderRadius: BorderRadius.circular(8),
-                                        child: Image.network(
-                                          message.activityCoverUrl!,
-                                          width: 58,
-                                          errorBuilder: (_, _, _) =>
-                                              const Icon(Icons.event_outlined),
-                                          height: 58,
-                                          fit: BoxFit.cover,
-                                          headers: privateImageHeaders(
-                                            context,
-                                            message.activityCoverUrl!,
-                                          ),
-                                        ),
-                                      ),
-                                title: message.activityId == null
-                                    ? Text(
-                                        message.activityTitle ??
-                                            context.tr(
-                                              'friendActivityUnavailable',
-                                            ),
-                                      )
-                                    : OutlinedButton(
-                                        onPressed: () => _openSeriesEvent(
-                                          context,
-                                          message.activityId!,
-                                        ),
-                                        child: Text(
-                                          message.activityTitle ??
-                                              context.tr('activityShared'),
-                                        ),
-                                      ),
-                                subtitle: Text(
-                                  [
-                                        if (message.activityStartsAt != null)
-                                          MaterialLocalizations.of(
-                                            context,
-                                          ).formatMediumDate(
-                                            message.activityStartsAt!,
-                                          ),
-                                        message.activityCategory,
-                                        message.activityOrganizer,
-                                      ]
-                                      .whereType<String>()
-                                      .where((value) => value.isNotEmpty)
-                                      .join(' · '),
-                                ),
-                                onLongPress: () => _showMessageActions(message),
+                      return Align(
+                        alignment: mine
+                            ? Alignment.centerRight
+                            : Alignment.centerLeft,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (!mine) ...[avatar, const SizedBox(width: 8)],
+                            Flexible(
+                              child: Column(
+                                crossAxisAlignment: mine
+                                    ? CrossAxisAlignment.end
+                                    : CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (message.senderLevel != null)
+                                    MemberLevelBadge(message.senderLevel),
+                                  bubble,
+                                ],
                               ),
                             ),
-                          )
-                        : _Bubble(
-                            key: ValueKey(message.id),
-                            text: message.recalledAt == null
-                                ? message.body
-                                : context.tr('messageRecalled'),
-                            mine: mine,
-                            sender: message.senderName,
-                            senderLevel: message.senderLevel,
-                            pending: message.pending,
-                            failed: message.failed,
-                            recalled: message.recalledAt != null,
-                            mediaUrl:
-                                message.mediaThumbnailUrl ?? message.mediaUrl,
-                            mediaPreviewUrl: message.mediaUrl,
-                            replyText: message.replyToMessageId == null
-                                ? null
-                                : (message.replyToBody ??
-                                      context.tr('messageRecalled')),
-                            onLongPress: message.pending
-                                ? () => _deliverPending(message)
-                                : () => _showMessageActions(message),
-                          );
-                    if (message.senderUserId == null) {
-                      return bubble;
-                    }
-                    final avatar = IconButton(
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(
-                        minWidth: 40,
-                        minHeight: 40,
-                      ),
-                      tooltip: context.tr('viewSenderProfile'),
-                      onPressed: () =>
-                          _openMemberPerson(context, message.senderUserId!),
-                      icon: UserAvatarImage(
-                        nickname:
-                            message.senderName ??
-                            (mine ? viewer?.nickname ?? '' : ''),
-                        radius: 17,
-                        avatarUrl:
-                            message.senderAvatar ??
-                            (mine
-                                ? viewer?.avatarImageUrl ?? viewer?.avatarUrl
-                                : null),
-                      ),
-                    );
-                    return Align(
-                      alignment: mine
-                          ? Alignment.centerRight
-                          : Alignment.centerLeft,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (!mine) ...[avatar, const SizedBox(width: 8)],
-                          Flexible(
-                            child: Column(
-                              crossAxisAlignment: mine
-                                  ? CrossAxisAlignment.end
-                                  : CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (message.senderLevel != null)
-                                  MemberLevelBadge(message.senderLevel),
-                                bubble,
-                              ],
-                            ),
-                          ),
-                          if (mine) ...[const SizedBox(width: 8), avatar],
-                        ],
-                      ),
-                    );
-                  },
+                            if (mine) ...[const SizedBox(width: 8), avatar],
+                          ],
+                        ),
+                      );
+                    },
+                  ),
                 ),
         ),
         if (_replyingTo != null || _editingMessage != null)

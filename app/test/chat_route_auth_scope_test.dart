@@ -37,6 +37,71 @@ void main() {
     expect(backCount, 1);
   });
 
+  for (final type in ['event', 'direct']) {
+    testWidgets('$type chat aligns short message history at the top', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      final auth = AuthController()
+        ..token = 'test-token'
+        ..user = const AuthUser(
+          id: 'viewer',
+          nickname: 'Viewer',
+          email: 'viewer@example.test',
+        );
+      addTearDown(auth.dispose);
+      final now = DateTime.now().toUtc();
+      final client = MockClient((request) async {
+        if (request.url.path.endsWith('/read')) {
+          return http.Response('{"data":{}}', 200);
+        }
+        return http.Response(
+          jsonEncode({
+            'data': {
+              'items': [
+                for (final index in [2, 1])
+                  {
+                    'id': 'message-$index',
+                    'body': 'Short message $index',
+                    'sender_user_id': 'viewer',
+                    'created_at': now
+                        .subtract(Duration(minutes: 2 - index))
+                        .toIso8601String(),
+                  },
+              ],
+              'hasMore': false,
+            },
+          }),
+          200,
+        );
+      });
+      await http.runWithClient(() async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: AuthScope(
+              controller: auth,
+              child: ChatPage(
+                conversation: ConversationItem(
+                  id: 'conversation-$type',
+                  type: type,
+                  title: 'Chat',
+                  unreadCount: 0,
+                  memberCount: 2,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final first = tester.getRect(find.text('Short message 1'));
+        final last = tester.getRect(find.text('Short message 2'));
+        final header = tester.getRect(find.byType(AppBar));
+        expect(first.top - header.bottom, lessThan(64));
+        expect(first.bottom, lessThan(last.top));
+      }, () => client);
+    });
+  }
+
   testWidgets(
     'chat starts at the newest retained message and Return adds a line',
     (tester) async {

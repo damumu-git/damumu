@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zaihandazi/auth.dart';
 import 'package:zaihandazi/main.dart';
 
-EventItem event({DateTime? start, DateTime? end}) => EventItem(
+EventItem event({DateTime? start, DateTime? end, String? status}) => EventItem(
   id: 101,
   emoji: '🌿',
   title: 'Activity',
@@ -17,12 +17,37 @@ EventItem event({DateTime? start, DateTime? end}) => EventItem(
   capacity: 6,
   startsAt: start,
   endsAt: end,
+  localizedContent: status == null ? null : {'status': status},
 );
 
 void main() {
   late AuthController auth;
   setUp(() => auth = AuthController());
   tearDown(() => auth.dispose());
+
+  test('in-progress status includes the start and excludes the end', () {
+    final start = DateTime.utc(2027, 1, 1, 10);
+    final end = DateTime.utc(2027, 1, 1, 12);
+    final activity = event(start: start, end: end);
+    expect(
+      activity.isInProgressAt(start.subtract(const Duration(seconds: 1))),
+      isFalse,
+    );
+    expect(activity.isInProgressAt(start), isTrue);
+    expect(
+      activity.isInProgressAt(end.subtract(const Duration(seconds: 1))),
+      isTrue,
+    );
+    expect(activity.isInProgressAt(end), isFalse);
+    expect(event(end: end).isInProgressAt(start), isFalse);
+    expect(event(start: start).isInProgressAt(start), isFalse);
+    for (final status in ['cancelled', 'completed']) {
+      expect(
+        event(start: start, end: end, status: status).isInProgressAt(start),
+        isFalse,
+      );
+    }
+  });
 
   test('expiry uses the end time; ongoing and undated events are not past', () {
     final now = DateTime.now();
