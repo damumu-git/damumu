@@ -257,6 +257,7 @@ class NotificationItem {
     required this.createdAt,
     required this.read,
     this.eventId,
+    this.conversationId,
   });
   final String id;
   final String type;
@@ -265,6 +266,7 @@ class NotificationItem {
   final DateTime createdAt;
   final bool read;
   final String? eventId;
+  final String? conversationId;
 
   factory NotificationItem.fromJson(Map<String, dynamic> json) {
     var data = json['data'];
@@ -284,6 +286,9 @@ class NotificationItem {
       read: json['read_at'] != null,
       eventId: data is Map && data['eventId'] is String
           ? data['eventId'] as String
+          : null,
+      conversationId: data is Map && data['conversationId'] is String
+          ? data['conversationId'] as String
           : null,
     );
   }

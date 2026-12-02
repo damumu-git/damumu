@@ -163,7 +163,7 @@ void main() {
   }, skip: !kIsWeb);
 
   testWidgets(
-    'discovery uses the small category cover and ignores the uploaded photo',
+    'discovery displays a wide cover above the title and keeps category fallback',
     (tester) async {
       await mount(
         tester,
@@ -178,16 +178,29 @@ void main() {
                   'cover_subcategory_code': 'exhibition',
                   'cover_url': 'https://example.test/uploaded.jpg',
                 },
+                {'id': 'activity-2', 'title': 'Outdoor meetup', 'capacity': 10},
               ],
               nextCursor: null,
               hasMore: false,
             ),
       );
-      final images = tester.widgetList<Image>(
-        find.descendant(
-          of: find.byType(ListTile),
-          matching: find.byType(Image),
+      final cover = find.descendant(
+        of: find.ancestor(
+          of: find.text('Art class'),
+          matching: find.byType(Card),
         ),
+        matching: find.byType(AspectRatio),
+      );
+      expect(cover, findsOneWidget);
+      final rect = tester.getRect(cover);
+      expect(rect.width, greaterThan(240));
+      expect(rect.width / rect.height, closeTo(16 / 9, .01));
+      expect(
+        rect.bottom,
+        lessThan(tester.getTopLeft(find.text('Art class')).dy),
+      );
+      final images = tester.widgetList<Image>(
+        find.descendant(of: cover, matching: find.byType(Image)),
       );
       expect(
         images.map((image) => image.image),
@@ -195,6 +208,14 @@ void main() {
           const AssetImage('assets/activity-covers/sub/exhibition.webp'),
         ),
       );
+      final second = find.text('Outdoor meetup');
+      expect(tester.getTopLeft(second).dx, greaterThan(rect.right));
+      await tester.binding.setSurfaceSize(const Size(330, 1100));
+      await tester.pumpAndSettle();
+      final narrowCover = tester.getRect(cover);
+      expect(narrowCover.width, greaterThan(280));
+      expect(tester.getTopLeft(second).dy, greaterThan(narrowCover.bottom));
+      expect(tester.takeException(), isNull);
     },
   );
 

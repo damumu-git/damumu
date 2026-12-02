@@ -2799,88 +2799,15 @@ class _DiscoverPageState extends State<DiscoverPage> {
             SliverPadding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               sliver: AdaptiveCardSliver(
-                maxColumns: 2,
-                rowSpacing: 0,
                 itemCount: visible.length,
                 itemBuilder: (context, index) {
                   final event = visible[index];
-                  return Card(
-                    child: ListTile(
-                      leading: ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: SizedBox.square(
-                          dimension: 44,
-                          child: _ActivityCategoryCover(
-                            event: event,
-                            coverUrl: event.coverUrl,
-                          ),
-                        ),
-                      ),
-                      title: Text(
-                        title(event),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          ActivityListTags(
-                            data: event.localizedContent,
-                            category: event.category,
-                            owned: event.isOwned,
-                          ),
-                          const SizedBox(height: 6),
-                          _DiscoverMetaLine(
-                            icon: Icons.calendar_today_outlined,
-                            text: event.startsAt != null
-                                ? activityTime(context, event.startsAt!)
-                                : event.localizedContent != null
-                                ? context.tr('activityTimeUnknown')
-                                : event.time,
-                            emphasized: true,
-                          ),
-                          if (event.area.isNotEmpty)
-                            _DiscoverMetaLine(
-                              icon: Icons.location_on_outlined,
-                              text: event.area,
-                            ),
-                          const SizedBox(height: 5),
-                          Wrap(
-                            spacing: 7,
-                            runSpacing: 5,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              _Pill(
-                                canJoin(event)
-                                    ? context.tr('discoverOpen')
-                                    : event.joined >= event.capacity
-                                    ? context.tr('activityFull')
-                                    : context.tr('joiningConfirm'),
-                                green: canJoin(event),
-                              ),
-                              Text(
-                                _eventAgeLabel(context, event),
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                              Text(
-                                _eventPriceLabel(context, event),
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              if (_following)
-                                Text(
-                                  event.host,
-                                  style: const TextStyle(fontSize: 12),
-                                ),
-                            ],
-                          ),
-                        ],
-                      ),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => widget.onOpen(event),
-                    ),
+                  return _DiscoverActivityCard(
+                    event: event,
+                    title: title(event),
+                    joinable: canJoin(event),
+                    showHost: _following,
+                    onTap: () => widget.onOpen(event),
                   );
                 },
               ),
@@ -2902,6 +2829,116 @@ class _DiscoverPageState extends State<DiscoverPage> {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _DiscoverActivityCard extends StatelessWidget {
+  const _DiscoverActivityCard({
+    required this.event,
+    required this.title,
+    required this.joinable,
+    required this.showHost,
+    required this.onTap,
+  });
+
+  final EventItem event;
+  final String title;
+  final bool joinable;
+  final bool showHost;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AspectRatio(
+              aspectRatio: 16 / 9,
+              child: _ActivityCategoryCover(
+                event: event,
+                coverUrl: event.coverUrl,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 13, 14, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 7),
+                  _DiscoverMetaLine(
+                    icon: Icons.calendar_today_outlined,
+                    text: event.startsAt != null
+                        ? activityTime(context, event.startsAt!)
+                        : event.localizedContent != null
+                        ? context.tr('activityTimeUnknown')
+                        : event.time,
+                    emphasized: true,
+                  ),
+                  if (event.area.isNotEmpty)
+                    _DiscoverMetaLine(
+                      icon: Icons.location_on_outlined,
+                      text: event.area,
+                    ),
+                  if (showHost)
+                    _DiscoverMetaLine(
+                      icon: Icons.person_outline,
+                      text: event.host,
+                    ),
+                  const SizedBox(height: 8),
+                  ActivityListTags(
+                    data: event.localizedContent,
+                    category: event.category,
+                    owned: event.isOwned,
+                  ),
+                  const SizedBox(height: 7),
+                  const Divider(height: 1, color: AppPalette.line),
+                  const SizedBox(height: 9),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      _Pill(
+                        joinable
+                            ? context.tr('discoverOpen')
+                            : event.joined >= event.capacity
+                            ? context.tr('activityFull')
+                            : context.tr('joiningConfirm'),
+                        green: joinable,
+                      ),
+                      Text(
+                        _eventAgeLabel(context, event),
+                        style: textTheme.bodySmall,
+                      ),
+                      Text(
+                        _eventPriceLabel(context, event),
+                        style: textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -6175,6 +6212,15 @@ class _MessagesPageState extends State<MessagesPage> {
       final wide =
           widget.hingeInboxWidth != null ||
           constraints.maxWidth >= _wideInboxMinWidth;
+      if (_segment == 2 && wide && widget.hingeInboxWidth == null) {
+        return Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 740),
+            child: _inbox(context, wide: false),
+          ),
+        );
+      }
       final conversation = _conversations
           .where((item) => item.id == _selectedConversationId)
           .firstOrNull;
@@ -6207,7 +6253,7 @@ class _MessagesPageState extends State<MessagesPage> {
             ),
             Expanded(
               child: conversation == null
-                  ? (wide
+                  ? (wide && _segment != 2
                         ? Center(child: Text(context.tr('pickConversation')))
                         : const SizedBox.shrink())
                   : Stack(
@@ -6245,8 +6291,10 @@ class _MessagesPageState extends State<MessagesPage> {
 
   Widget _inbox(BuildContext context, {required bool wide}) => Column(
     children: [
-      PagePadding(
+      Padding(
+        padding: EdgeInsets.fromLTRB(wide ? 12 : 20, 12, wide ? 12 : 20, 10),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
@@ -6268,30 +6316,34 @@ class _MessagesPageState extends State<MessagesPage> {
                 ),
               ],
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 6),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: List.generate(
-                2,
+                3,
                 (index) => ChoiceChip(
                   label: _segmentLabel(
-                    context.tr(['eventChats', 'directMessages'][index]),
-                    _chatUnread(index == 0 ? 'event' : 'direct'),
+                    context.tr(
+                      ['eventChats', 'directMessages', 'notifications'][index],
+                    ),
+                    index == 2
+                        ? _notifications.where((item) => !item.read).length
+                        : _chatUnread(index == 0 ? 'event' : 'direct'),
                   ),
                   selected: _segment == index,
                   onSelected: (_) => _selectSegment(index),
                   showCheckmark: false,
-                  selectedColor: AppPalette.primary,
-                  backgroundColor: Colors.white,
+                  selectedColor: AppPalette.soft,
+                  backgroundColor: Colors.transparent,
                   labelStyle: const TextStyle(
                     color: AppPalette.onPrimary,
                     fontSize: 13,
                   ),
                   side: BorderSide(
                     color: _segment == index
-                        ? AppPalette.accent
-                        : AppPalette.line,
+                        ? AppPalette.primary
+                        : Colors.transparent,
                   ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
@@ -6418,83 +6470,175 @@ class _MessagesPageState extends State<MessagesPage> {
   }
 
   Widget _notices() {
-    final notices = _notifications.where(
-      (item) => !_onlyUnreadNotices || !item.read,
-    );
+    final today = DateTime.now();
+    final yesterday = DateTime(today.year, today.month, today.day - 1);
+    final groups = <String, List<NotificationItem>>{
+      'noticeToday': [],
+      'noticeYesterday': [],
+      'noticeEarlier': [],
+    };
+    for (final item in _notifications) {
+      if (_onlyUnreadNotices && item.read) continue;
+      final day = DateUtils.isSameDay(today, item.createdAt)
+          ? 'noticeToday'
+          : DateUtils.isSameDay(yesterday, item.createdAt)
+          ? 'noticeYesterday'
+          : 'noticeEarlier';
+      groups[day]!.add(item);
+    }
     return RefreshIndicator(
       onRefresh: _load,
-      child: ListView(
+      child: CustomScrollView(
         key: const PageStorageKey('message-notices'),
-        padding: const EdgeInsets.symmetric(horizontal: 20),
         physics: const AlwaysScrollableScrollPhysics(),
-        children: [
-          Wrap(
-            spacing: 8,
-            children: [
-              ChoiceChip(
-                label: Text(context.tr('noticeAll')),
-                selected: !_onlyUnreadNotices,
-                onSelected: (_) => setState(() => _onlyUnreadNotices = false),
-              ),
-              ChoiceChip(
-                label: Text(context.tr('noticeUnreadOnly')),
-                selected: _onlyUnreadNotices,
-                onSelected: (_) => setState(() => _onlyUnreadNotices = true),
-              ),
-            ],
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            sliver: SliverMainAxisGroup(
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Wrap(
+                    spacing: 6,
+                    children: [
+                      for (final unreadOnly in [false, true])
+                        ChoiceChip(
+                          label: Text(
+                            context.tr(
+                              unreadOnly ? 'noticeUnreadOnly' : 'noticeAll',
+                            ),
+                          ),
+                          selected: _onlyUnreadNotices == unreadOnly,
+                          showCheckmark: false,
+                          selectedColor: AppPalette.soft,
+                          side: const BorderSide(color: AppPalette.line),
+                          labelStyle: const TextStyle(fontSize: 12),
+                          onSelected: (_) =>
+                              setState(() => _onlyUnreadNotices = unreadOnly),
+                        ),
+                    ],
+                  ),
+                ),
+                if (groups.values.every((group) => group.isEmpty))
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 48),
+                      child: Column(
+                        children: [
+                          const Icon(
+                            Icons.notifications_none_rounded,
+                            size: 32,
+                            color: AppPalette.accent,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            context.tr(
+                              _onlyUnreadNotices
+                                  ? 'noticeNoUnread'
+                                  : 'noNotifications',
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                for (final entry in groups.entries)
+                  if (entry.value.isNotEmpty) ...[
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(4, 16, 4, 6),
+                        child: Semantics(
+                          header: true,
+                          child: Text(
+                            context.tr(entry.key),
+                            style: Theme.of(context).textTheme.labelLarge
+                                ?.copyWith(color: AppPalette.accent),
+                          ),
+                        ),
+                      ),
+                    ),
+                    SliverList.builder(
+                      itemCount: entry.value.length,
+                      itemBuilder: (context, index) => Material(
+                        key: ValueKey(entry.value[index].id),
+                        color: Colors.white,
+                        borderRadius: BorderRadius.vertical(
+                          top: Radius.circular(index == 0 ? 14 : 0),
+                          bottom: Radius.circular(
+                            index == entry.value.length - 1 ? 14 : 0,
+                          ),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (index > 0)
+                              const Divider(
+                                height: 1,
+                                indent: 54,
+                                endIndent: 12,
+                                color: AppPalette.line,
+                              ),
+                            _noticeRow(
+                              entry.value[index],
+                              showDate: entry.key == 'noticeEarlier',
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+              ],
+            ),
           ),
-          if (notices.isEmpty)
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(
-                context.tr(
-                  _onlyUnreadNotices ? 'noticeNoUnread' : 'noNotifications',
+          const SliverToBoxAdapter(child: SizedBox(height: 24)),
+        ],
+      ),
+    );
+  }
+
+  Widget _noticeRow(NotificationItem item, {required bool showDate}) {
+    final formats = MaterialLocalizations.of(context);
+    final time = showDate
+        ? formats.formatCompactDate(item.createdAt)
+        : formats.formatTimeOfDay(
+            TimeOfDay.fromDateTime(item.createdAt),
+            alwaysUse24HourFormat: true,
+          );
+    return Slidable(
+      key: ValueKey('notification-${item.id}'),
+      startActionPane: item.read
+          ? null
+          : ActionPane(
+              motion: const StretchMotion(),
+              extentRatio: .29,
+              children: [
+                SlidableAction(
+                  onPressed: (_) => _readNotification(item),
+                  backgroundColor: AppPalette.primary,
+                  foregroundColor: AppPalette.onPrimary,
+                  icon: Icons.done_all,
+                  label: context.tr('noticeMarkRead'),
                 ),
-              ),
+              ],
             ),
-          ...notices.map(
-            (item) => Slidable(
-              key: ValueKey('notification-${item.id}'),
-              startActionPane: ActionPane(
-                motion: const StretchMotion(),
-                extentRatio: .26,
-                children: [
-                  SlidableAction(
-                    onPressed: (_) => _readNotification(item),
-                    backgroundColor: AppPalette.primary,
-                    foregroundColor: AppPalette.onPrimary,
-                    icon: Icons.done_all,
-                    label: '已读',
-                  ),
-                ],
-              ),
-              endActionPane: ActionPane(
-                motion: const StretchMotion(),
-                extentRatio: .26,
-                children: [
-                  SlidableAction(
-                    onPressed: (_) => _deleteNotification(item),
-                    backgroundColor: _orange,
-                    foregroundColor: Colors.white,
-                    icon: Icons.delete_outline,
-                    label: '删除',
-                  ),
-                ],
-              ),
-              child: Card(
-                margin: const EdgeInsets.symmetric(vertical: 5),
-                child: _NoticeTile(
-                  icon: _notificationIcon(item.type),
-                  title: item.title,
-                  subtitle: item.body,
-                  time: _relativeTime(item.createdAt),
-                  unread: !item.read,
-                  onTap: () => _openNotification(item),
-                ),
-              ),
-            ),
+      endActionPane: ActionPane(
+        motion: const StretchMotion(),
+        extentRatio: .26,
+        children: [
+          SlidableAction(
+            onPressed: (_) => _deleteNotification(item),
+            backgroundColor: _orange,
+            foregroundColor: Colors.white,
+            icon: Icons.delete_outline,
+            label: context.tr('noticeDelete'),
           ),
         ],
+      ),
+      child: _NoticeTile(
+        item: item,
+        time: time,
+        onTap: () => _openNotification(item),
       ),
     );
   }
@@ -6521,6 +6665,24 @@ class _MessagesPageState extends State<MessagesPage> {
       }
     }
     if (!mounted) return;
+    if (item.type == 'new_message' && item.conversationId != null) {
+      final conversation = _conversations
+          .where((conversation) => conversation.id == item.conversationId)
+          .firstOrNull;
+      if (conversation != null) {
+        final type = _inChatSegment(conversation, 'event')
+            ? 'event'
+            : _inChatSegment(conversation, 'direct')
+            ? 'direct'
+            : null;
+        if (type != null) {
+          _selectSegment(type == 'event' ? 0 : 1);
+          _selectConversation(conversation.id);
+          await _load(showProgress: false);
+          return;
+        }
+      }
+    }
     if (item.type == 'contact_request' || item.type == 'contact_accepted') {
       await _openContactRequests();
       return;
@@ -6663,11 +6825,27 @@ IconData _notificationIcon(String type) {
   if (type == 'announcement') return Icons.campaign_outlined;
   if (type == 'new_message') return Icons.chat_bubble_outline;
   if (type == 'suggestion_replied') return Icons.rate_review_outlined;
+  if (type == 'event_cover_reviewed') return Icons.image_outlined;
+  if (type == 'event_cancelled') return Icons.event_busy_outlined;
   if (type.contains('approved')) return Icons.check_circle_outline;
   if (type.contains('rejected')) return Icons.cancel_outlined;
-  if (type.contains('application')) return Icons.person_add_alt_1;
+  if (type.contains('application') ||
+      type.startsWith('friend_') ||
+      type.startsWith('contact_')) {
+    return Icons.person_add_alt_1;
+  }
   return Icons.notifications_outlined;
 }
+
+final _notificationIdBody = RegExp(
+  r'^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$',
+  caseSensitive: false,
+);
+
+String _noticeBody(BuildContext context, NotificationItem item) =>
+    item.type == 'new_message' && _notificationIdBody.hasMatch(item.body.trim())
+    ? context.tr('noticeMessagePreview')
+    : item.body;
 
 class NotificationDetailPage extends StatelessWidget {
   const NotificationDetailPage({required this.item, super.key});
@@ -6679,7 +6857,10 @@ class NotificationDetailPage extends StatelessWidget {
       AdaptiveContent(child: _buildPage(context));
 
   Widget _buildPage(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('通知详情'), actions: const [_HomeAction()]),
+    appBar: AppBar(
+      title: Text(context.tr('noticeDetail')),
+      actions: const [_HomeAction()],
+    ),
     body: ListView(
       padding: const EdgeInsets.all(24),
       children: [
@@ -6701,7 +6882,10 @@ class NotificationDetailPage extends StatelessWidget {
           style: const TextStyle(color: Colors.black54),
         ),
         const SizedBox(height: 24),
-        Text(item.body, style: Theme.of(context).textTheme.bodyLarge),
+        Text(
+          _noticeBody(context, item),
+          style: Theme.of(context).textTheme.bodyLarge,
+        ),
       ],
     ),
   );
@@ -6775,47 +6959,124 @@ class _ChatTile extends StatelessWidget {
 
 class _NoticeTile extends StatelessWidget {
   const _NoticeTile({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
+    required this.item,
     required this.time,
     required this.onTap,
-    this.unread = false,
   });
-  final IconData icon;
-  final String title;
-  final String subtitle;
+
+  final NotificationItem item;
   final String time;
   final VoidCallback onTap;
-  final bool unread;
 
   @override
-  Widget build(BuildContext context) => ListTile(
-    onTap: onTap,
-    tileColor: unread ? _mint.withValues(alpha: .55) : null,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-    contentPadding: const EdgeInsets.symmetric(vertical: 5),
-    leading: CircleAvatar(
-      backgroundColor: _mint,
-      child: Icon(icon, color: _green),
-    ),
-    title: Row(
-      children: [
-        Expanded(
-          child: Text(
-            title,
-            style: const TextStyle(fontWeight: FontWeight.w700),
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final caution =
+        item.type == 'event_cancelled' || item.type.contains('rejected');
+    final color = caution ? const Color(0xFF9C3544) : AppPalette.accent;
+    final iconSurface = caution ? const Color(0xFFFBEDEF) : AppPalette.soft;
+    final body = _noticeBody(context, item);
+    return Semantics(
+      button: true,
+      child: Ink(
+        color: item.read ? Colors.white : const Color(0xFFF1F8FE),
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(11, 12, 12, 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox.square(
+                  dimension: 34,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: iconSurface,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      _notificationIcon(item.type),
+                      size: 18,
+                      color: color,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            flex: 3,
+                            child: Text(
+                              item.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: text.titleSmall?.copyWith(
+                                color: AppPalette.ink,
+                                fontWeight: item.read
+                                    ? FontWeight.w600
+                                    : FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            flex: 2,
+                            child: Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: Text(
+                                time,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: text.labelSmall?.copyWith(
+                                  color: const Color(0xFF526B7E),
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (!item.read) ...[
+                            const SizedBox(width: 6),
+                            Padding(
+                              padding: const EdgeInsets.only(top: 5),
+                              child: Semantics(
+                                label: context.tr('noticeUnread'),
+                                child: const DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: AppPalette.accent,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: SizedBox.square(dimension: 7),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      if (body.trim().isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          body,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.bodySmall?.copyWith(
+                            color: const Color(0xFF526B7E),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-        if (unread) const Badge(),
-      ],
-    ),
-    subtitle: Text(subtitle),
-    trailing: Text(
-      time,
-      style: const TextStyle(fontSize: 12, color: Colors.black45),
-    ),
-  );
+      ),
+    );
+  }
 }
 
 class ChatPage extends StatefulWidget {
