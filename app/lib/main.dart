@@ -25,6 +25,7 @@ import 'community_groups.dart';
 import 'recurring_activities.dart';
 import 'member_profile.dart';
 import 'member_level_guide.dart';
+import 'member_level_catalog.dart';
 import 'user_avatar_image.dart';
 import 'category_service.dart';
 import 'emoji_picture.dart';
@@ -161,6 +162,7 @@ class _DaziAppState extends State<DaziApp> with WidgetsBindingObserver {
     _ownsAuthController = widget.authController == null;
     if (widget.home == null) {
       unawaited(EmojiAssets.load());
+      unawaited(MemberLevelCatalog.load());
     }
     if (!_isTestEnvironment) _previousErrorBuilder = ErrorWidget.builder;
     AppLocaleScope.restore().then((value) {
@@ -183,6 +185,7 @@ class _DaziAppState extends State<DaziApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && widget.home == null) {
       unawaited(EmojiAssets.load());
+      unawaited(MemberLevelCatalog.load());
       if (_authController.token != null && !_authController.loading) {
         unawaited(_authController.restore(background: true));
       }
@@ -234,7 +237,7 @@ class _DaziAppState extends State<DaziApp> with WidgetsBindingObserver {
               },
               child: child!,
             );
-            return AdaptiveViewport(child: app);
+            return AdaptiveViewport(child: MemberLevelCatalog(child: app));
           },
           onGenerateTitle: (context) => context.tr('appName'),
           locale: _locale,

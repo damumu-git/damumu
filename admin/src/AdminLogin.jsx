@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from './api'
+import { AdminRole } from './admin-role.js'
 
 export default function AdminLogin({ children }) {
   const [account, setAccount] = useState(null)
@@ -25,7 +26,7 @@ export default function AdminLogin({ children }) {
       }}>退出登录</button>
       {error && <span role="alert">{error}</span>}
     </div>
-    {children}
+    <AdminRole.Provider value={account.role}>{children}</AdminRole.Provider>
   </>
   return <main className="admin-signin">
     <form className="dialog" onSubmit={async (event) => {

@@ -50,6 +50,11 @@ export const api = {
   saveWebGuide: (slug, body) => request('/admin/guides/' + encodeURIComponent(slug), {
     method: 'PUT', body: JSON.stringify(body),
   }),
+  memberLevels: () => request('/admin/member-levels'),
+  saveMemberLevel: (level, body) => request(level == null ? '/admin/member-levels' : `/admin/member-levels/${level}`,
+    { method: level == null ? 'POST' : 'PUT', body: JSON.stringify(body) }),
+  archiveMemberLevel: (level) => request(`/admin/member-levels/${level}`, { method: 'DELETE' }),
+  updateUserMemberLevel: (id, body) => request(`/admin/member-levels/users/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   emojiAssets: () => request('/emoji-assets'),
   adminEmojiAssets: () => request('/admin/emoji-assets'),
   uploadEmojiAsset: (form) => request('/admin/emoji-assets', { method: 'POST', body: form }),

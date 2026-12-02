@@ -109,7 +109,7 @@ public static class WebCommunityEndpoints
         api.MapPost("/web/groups", async (GroupInput input, HttpContext context, Db db, CancellationToken ct) =>
         {
             var ownerId = ApiSupport.RequireUserId(context);
-            await MemberPrivileges.RequireCommunityCreatorAsync(db, ownerId, ct);
+            await MemberPrivileges.RequireGroupCreatorAsync(db, ownerId, ct);
             var (title, description) = Validate(input.Title, input.Description);
             var categoryIds = input.CategoryIds?.Distinct().ToArray() ?? [];
             if (input.Capacity is < 2 or > MaximumGroupCapacity)

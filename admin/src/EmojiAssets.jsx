@@ -32,10 +32,10 @@ export function EmojiIcon({ emoji = '◇', url, size = 24 }) {
     onError={() => setFailed(resolved)} />
 }
 
-export function EmojiAssetSelect({ value, onChange }) {
+export function EmojiAssetSelect({ value, onChange, emptyLabel = '按 Emoji 自动匹配' }) {
   const assets = useContext(Assets)
   return <select value={value || ''} onChange={(event) => onChange(event.target.value || null)}>
-    <option value="">按 Emoji 自动匹配</option>
+    <option value="">{emptyLabel}</option>
     {value && !assets.some((item) => item.key === value) && <option value={value}>{value}（旧资源键）</option>}
     {assets.map((item) => <option value={item.key} key={item.key}>{item.name} · {item.key}</option>)}
   </select>

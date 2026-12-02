@@ -1,4 +1,5 @@
 import WebGuides from './WebGuides.jsx'
+import MemberLevels, { UserMemberLevel } from './MemberLevels.jsx'
 import ActivitySeries from './ActivitySeries.jsx'
 import ContentFilterPage from './ContentFilterPage.jsx'
 import AdminNavIcon from './AdminNavIcon.jsx'
@@ -26,6 +27,7 @@ const navigation = [
   { id: 'content-filter', label: '敏感词管理' },
   { id: 'suggestions', label: '用户建议' },
   { id: 'categories', label: '分类配置' },
+  { id: 'member-levels', label: '会员等级' },
   { id: 'regions', label: '地区管理' },
   { id: 'emoji-assets', label: '图标素材' },
   { id: 'avatars', label: '系统头像' },
@@ -347,6 +349,7 @@ function UserDetail({ id, onBack }) {
             {!!payload.positiveTags?.length && <div className="tag-section"><span className="eyebrow">常见正向反馈</span><div className="tag-cloud">{payload.positiveTags.map((tag) => <span key={tag.tag_code}><EmojiIcon emoji="❤" size={16} /> {tag.tag_code}<b>{tag.count}</b></span>)}</div></div>}
           </section>
           <aside className="detail-side-stack">
+            <UserMemberLevel user={user} onChanged={resource.reload} />
             <section className="panel"><div className="section-heading"><div><span className="kicker">Activity history</span><h3>最近活动</h3></div><span>{payload.events?.length ?? 0}</span></div>
               <div className="detail-list">{payload.events?.map((event) => <div className="detail-list-row" key={event.id}><div><strong>{event.title}</strong><small>{event.member_role === 'organizer' ? '组织者' : '参与者'} · {formatDate(event.created_at)}</small></div><Status value={event.event_status} /></div>)}{!payload.events?.length && <p className="inline-empty">暂无活动记录</p>}</div>
             </section>
@@ -402,7 +405,7 @@ function Users() {
             <thead><tr><SortHeader field="name" order={order} onSort={setOrder}>用户</SortHeader><SortHeader field="region" order={order} onSort={setOrder}>地区 / 身份</SortHeader><SortHeader field="trust" order={order} onSort={setOrder}>信誉</SortHeader><SortHeader field="attendance" order={order} onSort={setOrder}>活动记录</SortHeader><SortHeader field="reports" order={order} onSort={setOrder}>安全信号</SortHeader><SortHeader field="status" order={order} onSort={setOrder}>状态</SortHeader><SortHeader field="date" order={order} onSort={setOrder}>注册时间</SortHeader><th>操作</th></tr></thead>
             <tbody>{rows.map((user) => (
               <tr key={user.id} className="clickable-row" onDoubleClick={() => setSelectedId(user.id)}>
-                <td><button type="button" className="detail-name-link identity" onClick={() => setSelectedId(user.id)} aria-label={`查看用户 ${user.nickname ?? user.id} 的详情`}><UserAvatar user={user} /><span><strong>{user.nickname ?? '未设置昵称'}</strong><small>{user.id}</small></span></button></td>
+                <td><button type="button" className="detail-name-link identity" onClick={() => setSelectedId(user.id)} aria-label={`查看用户 ${user.nickname ?? user.id} 的详情`}><UserAvatar user={user} /><span><strong>{user.nickname ?? '未设置昵称'}</strong><small>{user.member_level_name ?? user.id}</small></span></button></td>
                 <td><strong>{user.city_code || '地区未设置'}{user.district_code ? ` · ${user.district_code}` : ''}</strong><small className="block-note">{user.role === 'organizer' ? '组织者' : user.role === 'admin' ? '管理员' : '普通用户'}</small></td>
                 <td><strong>{Number(user.trust_score).toFixed(1)}</strong><small className="cell-note"> / 5.0</small></td>
                 <td><strong>{user.attended_count}</strong><small className="block-note">参加 · {user.no_show_count} 爽约</small></td>
@@ -1318,7 +1321,7 @@ function Settings() {
   )
 }
 
-const pages = { 'web-guides': WebGuides, 'activity-series': ActivitySeries, 'content-filter': ContentFilterPage, 'emoji-assets': EmojiAssetManager, dashboard: Dashboard, users: Users, events: Events, messages: Messages, reports: Reports, suggestions: Suggestions, categories: Categories, regions: Regions, avatars: SystemAvatars, audit: Audit, 'event-log': EventLogPage, settings: Settings }
+const pages = { 'member-levels': MemberLevels, 'web-guides': WebGuides, 'activity-series': ActivitySeries, 'content-filter': ContentFilterPage, 'emoji-assets': EmojiAssetManager, dashboard: Dashboard, users: Users, events: Events, messages: Messages, reports: Reports, suggestions: Suggestions, categories: Categories, regions: Regions, avatars: SystemAvatars, audit: Audit, 'event-log': EventLogPage, settings: Settings }
 
 function AnnouncementDialog({ onClose }) {
   const [title, setTitle] = useState('')
@@ -1390,7 +1393,7 @@ function App() {
           {item.id === 'users' && <div className="nav-section-label">业务管理</div>}
           {item.id === 'categories' && <div className="nav-section-label">系统配置</div>}
           <button aria-current={active === item.id ? 'page' : undefined} className={active === item.id ? 'active' : ''} onClick={() => { if (item.id === 'messages') setMessageEventFilter(null); setActive(item.id); setMobileNav(false) }}>
-            <AdminNavIcon name={['suggestions', 'content-filter'].includes(item.id) ? 'reports' : item.id} /><span>{item.label}</span>
+            <AdminNavIcon name={['suggestions', 'content-filter'].includes(item.id) ? 'reports' : item.id === 'member-levels' ? 'users' : item.id} /><span>{item.label}</span>
             {item.id === 'events' && pendingCovers > 0 && <span className="cover-review-count" aria-label={`${pendingCovers} 张图片待审`}>{pendingCovers}</span>}
           </button>
           </Fragment>

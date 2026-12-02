@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'l10n.dart';
+import 'member_level_catalog.dart';
 
 class MemberMedal extends StatelessWidget {
   const MemberMedal({super.key, required this.rank, required this.size});
@@ -10,6 +11,21 @@ class MemberMedal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final badge = MemberLevelCatalog.of(context)[rank]?.badge;
+    if (badge != null) {
+      return Image.network(
+        badge,
+        height: size,
+        width: size,
+        fit: BoxFit.contain,
+        excludeFromSemantics: true,
+        errorBuilder: (_, _, _) => _defaultMedal(),
+      );
+    }
+    return _defaultMedal();
+  }
+
+  Widget _defaultMedal() {
     if (rank == 1) {
       return Container(
         width: size,
@@ -23,7 +39,7 @@ class MemberMedal extends StatelessWidget {
       );
     }
     return Image.asset(
-      'assets/damumu-brand/level-$rank.webp',
+      'assets/damumu-brand/level-${rank.clamp(1, 4)}.webp',
       height: size,
       width: size,
       excludeFromSemantics: true,
@@ -39,7 +55,10 @@ class MemberLevelBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rank = (level as num?)?.toInt();
-    if (rank == null || rank < 1 || rank > 4) return const SizedBox.shrink();
+    if (rank == null || rank < 1) return const SizedBox.shrink();
+    final definition = MemberLevelCatalog.of(context)[rank];
+    if (rank > 4 && definition == null) return const SizedBox.shrink();
+    final styleIndex = rank.clamp(1, 4) - 1;
     const backgrounds = [
       Color(0xFFE9EDF5),
       Color(0xFFDAF1E9),
@@ -54,15 +73,15 @@ class MemberLevelBadge extends StatelessWidget {
     ];
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: backgrounds[rank - 1],
+        color: backgrounds[styleIndex],
         borderRadius: BorderRadius.circular(20),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
         child: Text(
-          context.tr('memberLevel$rank'),
+          _levelName(context, rank, definition),
           style: TextStyle(
-            color: foregrounds[rank - 1],
+            color: foregrounds[styleIndex],
             fontSize: 11,
             fontWeight: FontWeight.w700,
           ),
@@ -71,6 +90,14 @@ class MemberLevelBadge extends StatelessWidget {
     );
   }
 }
+
+String _levelName(
+  BuildContext context,
+  int rank, [
+  MemberLevelDefinition? definition,
+]) =>
+    definition?.name(context) ??
+    (rank <= 4 ? context.tr('memberLevel$rank') : 'Lv$rank');
 
 class RankedMemberName extends StatelessWidget {
   const RankedMemberName(
@@ -93,11 +120,15 @@ class RankedMemberName extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rank = (level as num?)?.toInt();
+    final known =
+        rank != null &&
+        (rank >= 1 && rank <= 4 ||
+            MemberLevelCatalog.of(context).containsKey(rank));
     return Text.rich(
       TextSpan(
         children: [
           if (prefix != null) TextSpan(text: prefix),
-          if (rank != null && rank >= 1 && rank <= 4)
+          if (known)
             WidgetSpan(
               alignment: PlaceholderAlignment.middle,
               child: Padding(
@@ -155,12 +186,28 @@ class _MemberLevelGuideState extends State<_MemberLevelGuide> {
     (open: 5, recent: 10, recurring: 4, color: Color(0xffeae7ff)),
     (open: 10, recent: 30, recurring: 12, color: Color(0xfffff0cf)),
   ];
-  late int _selected = (widget.profileLevel ?? 1).clamp(1, limits.length);
+  late int _selected = widget.profileLevel ?? 1;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final level = limits[_selected - 1];
+    final catalog = MemberLevelCatalog.of(context);
+    final ranks = catalog.isEmpty ? [1, 2, 3, 4] : catalog.keys.toList()
+      ..sort();
+    final rank = ranks.contains(_selected) ? _selected : ranks.first;
+    final definition = catalog[rank];
+    final level = limits[rank.clamp(1, 4) - 1];
+    final recurring = definition?.recurring ?? level.recurring ?? 0;
+    final permissions = [
+      if (definition?.series ?? (level.recurring != null))
+        context.tr('memberLevelPermissionSeries'),
+      if (definition?.groups ?? (level.recurring != null))
+        context.tr('memberLevelPermissionGroups'),
+      if (recurring > 0)
+        context
+            .tr('memberLevelPermissionRecurring')
+            .replaceFirst('{count}', '$recurring'),
+    ];
     return FractionallySizedBox(
       heightFactor: 0.88,
       child: SafeArea(
@@ -200,13 +247,30 @@ class _MemberLevelGuideState extends State<_MemberLevelGuide> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      for (var rank = 1; rank <= limits.length; rank++)
-                        Expanded(child: _step(context, rank)),
-                    ],
-                  ),
+                  if (ranks.length <= 4)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        for (final step in ranks)
+                          Expanded(
+                            child: _step(context, step, rank, catalog[step]),
+                          ),
+                      ],
+                    )
+                  else
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          for (final step in ranks)
+                            SizedBox(
+                              width: 90,
+                              child: _step(context, step, rank, catalog[step]),
+                            ),
+                        ],
+                      ),
+                    ),
                   const SizedBox(height: 14),
                   Card(
                     child: Padding(
@@ -219,10 +283,10 @@ class _MemberLevelGuideState extends State<_MemberLevelGuide> {
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               Text(
-                                context.tr('memberLevel$_selected'),
+                                _levelName(context, rank, definition),
                                 style: theme.textTheme.titleMedium,
                               ),
-                              if (_selected == widget.profileLevel)
+                              if (rank == widget.profileLevel)
                                 Text(
                                   context.tr('memberLevelGuideProfileRank'),
                                   style: theme.textTheme.labelMedium,
@@ -231,7 +295,11 @@ class _MemberLevelGuideState extends State<_MemberLevelGuide> {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            context.tr('memberLevelGuideCondition$_selected'),
+                            context.tr(
+                              rank <= 4
+                                  ? 'memberLevelGuideCondition$rank'
+                                  : 'memberLevelManualOnly',
+                            ),
                           ),
                           const SizedBox(height: 12),
                           Row(
@@ -240,26 +308,22 @@ class _MemberLevelGuideState extends State<_MemberLevelGuide> {
                               Expanded(
                                 child: _quota(
                                   context,
-                                  level.open,
+                                  definition?.open ?? level.open,
                                   'memberLevelGuideOpen',
                                 ),
                               ),
                               Expanded(
                                 child: _quota(
                                   context,
-                                  level.recent,
+                                  definition?.recent ?? level.recent,
                                   'memberLevelGuideRecent',
                                 ),
                               ),
                             ],
                           ),
-                          if (level.recurring case final int occurrences) ...[
+                          if (permissions.isNotEmpty) ...[
                             const SizedBox(height: 10),
-                            Text(
-                              context
-                                  .tr('memberLevelGuideRecurring')
-                                  .replaceFirst('{count}', '$occurrences'),
-                            ),
+                            Text(permissions.join(' · ')),
                           ],
                         ],
                       ),
@@ -289,25 +353,32 @@ class _MemberLevelGuideState extends State<_MemberLevelGuide> {
     );
   }
 
-  Widget _step(BuildContext context, int rank) {
+  Widget _step(
+    BuildContext context,
+    int rank,
+    int selectedRank,
+    MemberLevelDefinition? definition,
+  ) {
     final theme = Theme.of(context);
-    final selected = rank == _selected;
+    final selected = rank == selectedRank;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 3),
       child: Semantics(
         selected: selected,
         button: true,
         child: Tooltip(
-          message: context.tr('memberLevel$rank'),
+          message: _levelName(context, rank, definition),
           child: InkWell(
             borderRadius: BorderRadius.circular(12),
             onTap: () => setState(() => _selected = rank),
             child: Container(
               height:
-                  49.0 + rank * 11 + MediaQuery.textScalerOf(context).scale(15),
+                  49.0 +
+                  rank.clamp(1, 4) * 11 +
+                  MediaQuery.textScalerOf(context).scale(15),
               padding: const EdgeInsets.only(bottom: 6),
               decoration: BoxDecoration(
-                color: limits[rank - 1].color,
+                color: limits[rank.clamp(1, 4) - 1].color,
                 borderRadius: const BorderRadius.vertical(
                   top: Radius.circular(12),
                   bottom: Radius.circular(5),

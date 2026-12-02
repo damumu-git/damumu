@@ -143,6 +143,7 @@ public static class AdminEndpoints
                 $"""
                 SELECT u.id, u.status, u.role, u.locale, u.last_login_at, u.created_at,
                        p.nickname, p.avatar_url, p.city_code, p.district_code,
+                       d.level AS member_level,d.name_zh_cn AS member_level_name,
                        COALESCE(sa.image_url, CASE
                            WHEN p.avatar_url LIKE '/uploads/%' THEN p.avatar_url
                            ELSE NULL
@@ -153,6 +154,7 @@ public static class AdminEndpoints
                        (SELECT count(*) FROM report r WHERE r.reported_user_id=u.id) AS report_count
                 FROM app_user u
                 LEFT JOIN user_profile p ON p.user_id=u.id
+                LEFT JOIN member_level_definition d ON d.level=member_level(u.id)
                 LEFT JOIN system_avatar sa ON p.avatar_url='system:'||sa.id::text
                 LEFT JOIN trust_snapshot ts ON ts.user_id=u.id
                 WHERE u.deleted_at IS NULL
@@ -201,6 +203,8 @@ public static class AdminEndpoints
             var user = await db.QueryOneAsync(
                 """
                 SELECT u.*, p.nickname, p.avatar_url, p.bio, p.city_code, p.district_code,
+                       d.level AS member_level,d.name_zh_cn AS member_level_name,
+                       member_automatic_level(u.id) AS automatic_level,g.level AS granted_level,
                        COALESCE(sa.image_url, CASE
                            WHEN p.avatar_url LIKE '/uploads/%' THEN p.avatar_url
                            ELSE NULL
@@ -211,6 +215,8 @@ public static class AdminEndpoints
                        (SELECT count(*) FROM endorsement en WHERE en.target_user_id=u.id) AS like_count
                 FROM app_user u
                 LEFT JOIN user_profile p ON p.user_id=u.id
+                LEFT JOIN member_level_definition d ON d.level=member_level(u.id)
+                LEFT JOIN member_level_grant g ON g.user_id=u.id
                 LEFT JOIN system_avatar sa ON p.avatar_url='system:'||sa.id::text
                 LEFT JOIN trust_snapshot ts ON ts.user_id=u.id
                 WHERE u.id=@id

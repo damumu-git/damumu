@@ -1,5 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:zaihandazi/member_level_catalog.dart';
 import 'package:zaihandazi/member_level_guide.dart';
 
 void main() {
@@ -40,4 +45,52 @@ void main() {
       expect(find.byType(MemberMedal), findsNothing);
     },
   );
+  testWidgets('uses the server level name and separate permissions', (
+    tester,
+  ) async {
+    final client = MockClient(
+      (_) async => http.Response(
+        jsonEncode({
+          'data': [
+            {
+              'level': 6,
+              'name_zh_cn': '优选',
+              'name_en_us': 'Community mentor',
+              'name_ko_kr': '멘토',
+              'open_limit': 22,
+              'monthly_limit': 33,
+              'can_create_series': false,
+              'can_create_groups': true,
+              'recurring_limit': 0,
+            },
+          ],
+        }),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      ),
+    );
+    await http.runWithClient(MemberLevelCatalog.load, () => client);
+    await tester.pumpWidget(
+      MemberLevelCatalog(
+        child: const MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                MemberLevelBadge(6),
+                MemberLevelGuideButton(profileLevel: 6),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Community mentor'), findsOneWidget);
+    await tester.tap(find.text('Level guide'));
+    await tester.pumpAndSettle();
+    expect(find.text('Granted by an administrator'), findsOneWidget);
+    expect(find.text('22'), findsOneWidget);
+    expect(find.text('33'), findsOneWidget);
+    expect(find.text('Can create activity groups'), findsOneWidget);
+    expect(find.text('Can create activity series'), findsNothing);
+  });
 }
