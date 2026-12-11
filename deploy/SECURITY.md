@@ -84,6 +84,6 @@ docker compose --env-file deploy/.env -f deploy/compose.yaml run --rm --no-deps 
 
 ## 网络边界与持续检查
 
-保留 `www.damumu.com` 测试入口保护。Admin 通过应用层的密码、TOTP 和服务端会话验证管理权限，同源代理继续限制登录请求频率，公共 API 域名拒绝管理路由。数据库和容器端口限本机及指定私有网络，SSH 使用密钥并限制来源。应用数据库角色不能有 superuser、createdb、createrole 权限，实际服务器配置需在发布前核对。
+`www.damumu.com` 的测试入口 Basic Auth 在部署模板中临时停用，业务登录由应用层验证。Admin 通过应用层的密码、TOTP 和服务端会话验证管理权限，同源代理继续限制登录请求频率，公共 API 域名拒绝管理路由。数据库和容器端口限本机及指定私有网络，SSH 使用密钥并限制来源。应用数据库角色不能有 superuser、createdb、createrole 权限，实际服务器配置需在发布前核对。
 
 代码中的 IP、账号、上传、并发及 WebSocket 限额限制应用层滥用。云端大流量防护、外部告警渠道及异地备份，需按服务器及预算另行配置。

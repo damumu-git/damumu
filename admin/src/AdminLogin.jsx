@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from './api'
 import { AdminRole } from './admin-role.js'
+import AdminNavIcon from './AdminNavIcon.jsx'
 
 export default function AdminLogin({ children }) {
   const [account, setAccount] = useState(null)
@@ -17,14 +18,14 @@ export default function AdminLogin({ children }) {
   if (loading) return <main className="admin-signin"><p role="status">正在验证登录…</p></main>
   if (account) return <>
     <div className="admin-account-bar">
-      <span>{account.username} · {account.role}</span>
-      <button type="button" disabled={busy} onClick={async () => {
+      <span className="admin-account-name" title={`${account.username} · ${account.role}`}>{account.username} · {account.role}</span>
+      <button className="admin-signout" type="button" disabled={busy} onClick={async () => {
         setBusy(true)
         try { await api.adminLogout(); setAccount(null) }
         catch (failure) { setError(failure.message) }
         finally { setBusy(false) }
-      }}>退出登录</button>
-      {error && <span role="alert">{error}</span>}
+      }}><AdminNavIcon name="logout" size={16} />{busy ? '正在退出…' : '退出登录'}</button>
+      {error && <span className="admin-account-error" role="alert">{error}</span>}
     </div>
     <AdminRole.Provider value={account.role}>{children}</AdminRole.Provider>
   </>

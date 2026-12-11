@@ -32,6 +32,36 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   display: flex;
   justify-content: flex-end;
   align-items: center;
-  gap: 1rem;
-  padding: .5rem 1rem;
+  flex-wrap: wrap;
+  gap: .5rem .75rem;
+  padding: .375rem clamp(.75rem, 2.5vw, 1.5rem);
+  background: #fff;
+  border-bottom: 1px solid var(--line, #dce1e7);
 }
+.admin-account-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #566578;
+  font-size: .85rem;
+}
+.admin-signout {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  min-height: 34px;
+  padding: .25rem .7rem;
+  border: 1px solid #d9e2ed;
+  border-radius: 6px;
+  background: #f8fafc;
+  color: #365575;
+  font-size: .85rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.admin-signout:hover:not(:disabled) { background: #eaf2fd; border-color: #b6cde7; }
+.admin-signout:disabled { opacity: .65; cursor: wait; }
+.admin-account-error { flex-basis: 100%; text-align: end; color: #9e4037; font-size: .85rem; }

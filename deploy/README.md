@@ -299,4 +299,4 @@ Pull Request 创建 revert、合并回 `main`，再运行 `damumu-deploy`。如�
 
 ## 活动网页版测试访问密码
 
-www.damumu.com 由宿主机 Nginx Basic Auth 保护。凭据文件为 /etc/nginx/.htpasswd-damumu-web，由 root 管理、www-data 组可读，权限0640。新服务器先用 htpasswd 创建此文件再安装配置。凭据和密码哈希不进入仓库。/healthz 返回200，发布流程另验证首页匿名访问返回401。测试者通过入口密码后仍需正常登录搭木木业务账号。
+活动网页版的测试入口 Basic Auth 已在 Nginx 模板中临时停用。发布检查要求首页、登录和注册匿名访问返回 200，未登录请求 `/api/v1/me` 返回 401，且这些响应不带 Basic Auth 挑战。若要恢复测试入口保护，取消注释 `www.damumu.com` 配置中的两条 `auth_basic` 指令，并同步恢复对应的发布检查。凭据文件 `/etc/nginx/.htpasswd-damumu-web` 由 root 管理、www-data 组可读，权限 0640；凭据和密码哈希不进入仓库。业务操作继续使用搭木木账号登录。

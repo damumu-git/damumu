@@ -308,8 +308,18 @@ if [[ "$CHECK_PUBLIC" == true ]]; then
   log "Checking public HTTPS routes"
   curl --fail --silent --show-error --max-time 20 https://app.damumu.com/healthz >/dev/null
   curl --fail --silent --show-error --max-time 20 https://www.damumu.com/healthz >/dev/null
-  web_status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 20 https://www.damumu.com/)"
-  [[ "$web_status" == "401" ]] || die "Web preview protection expected HTTP 401, received ${web_status}."
+  for web_path in / /login /register /api/v1/me; do
+    web_expected=200
+    if [[ "$web_path" == /api/v1/me ]]; then web_expected=401; fi
+    web_response="$(curl --silent --show-error --dump-header - --output /dev/null \
+      --write-out '%{http_code}' --max-time 20 "https://www.damumu.com${web_path}")"
+    web_status="${web_response##*$'\n'}"
+    [[ "$web_status" == "$web_expected" ]] || \
+      die "Anonymous web request to ${web_path} expected HTTP ${web_expected}, received ${web_status}."
+    if grep -qi '^www-authenticate:[[:space:]]*basic' <<< "$web_response"; then
+      die "Web request to ${web_path} still issues a browser Basic Auth challenge."
+    fi
+  done
 
   curl --fail --silent --show-error --max-time 20 https://api.damumu.com/api/v1/health >/dev/null
   curl --fail --silent --show-error --max-time 20 \
