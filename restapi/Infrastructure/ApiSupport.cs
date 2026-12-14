@@ -52,6 +52,7 @@ public static class ApiSupport
                 || context.Request.Path.StartsWithSegments("/api/v1/admin/settings")
                 || context.Request.Path.StartsWithSegments("/api/v1/admin/categories")
                 || context.Request.Path.StartsWithSegments("/api/v1/admin/member-levels")
+                || context.Request.Path.StartsWithSegments("/api/v1/admin/my-activity-filters")
                 || context.Request.Path.StartsWithSegments("/api/v1/admin/regions")
                 || context.Request.Path.StartsWithSegments("/api/v1/admin/system-avatars")
                 || context.Request.Path.StartsWithSegments("/api/v1/admin/emoji-assets")

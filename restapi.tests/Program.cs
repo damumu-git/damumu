@@ -7,6 +7,7 @@ using Muda.Api.Infrastructure;
 CancellationChecks.ValidateReasons();
 FeedbackChecks.Validate();
 PrivacyChecks.ValidateRegistration();
+AppRecurrenceChecks.Validate();
 if (args.FirstOrDefault() == "--security-db")
 {
     await SecurityChecks.RunAsync();

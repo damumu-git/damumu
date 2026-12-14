@@ -10,7 +10,7 @@ public sealed class RecurringEventReminderService(Db db, RealtimeConnectionManag
             DELETE FROM event_recurrence WHERE first_ends_at < now()-interval '9 months'
             """, cancellationToken: ct);
         var plans = await db.QueryAsync("""
-            SELECT p.id,p.organizer_user_id,p.frequency,p.occurrence_count,p.first_starts_at
+            SELECT p.id,p.organizer_user_id,p.frequency,p.occurrence_count,p.first_starts_at,p.occurrence_starts_at
             FROM event_recurrence p JOIN app_user u ON u.id=p.organizer_user_id
             WHERE NOT p.paused AND u.status='active' AND u.deleted_at IS NULL
               AND p.first_starts_at < now()+interval '14 days'
@@ -19,8 +19,7 @@ public sealed class RecurringEventReminderService(Db db, RealtimeConnectionManag
         {
             for (var index = 1; index < Convert.ToInt32(plan["occurrence_count"]); index++)
             {
-                var startsAt = RecurringEventEndpoints.Occurrence((DateTime)plan["first_starts_at"]!,
-                    (string)plan["frequency"]!, index);
+                var startsAt = RecurringEventEndpoints.PlanOccurrence(plan, index);
                 if (!startsAt.HasValue || startsAt <= DateTime.UtcNow || startsAt > DateTime.UtcNow.AddDays(14)) continue;
                 var inserted = await db.ExecuteAsync("""
                     WITH due AS (

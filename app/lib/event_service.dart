@@ -639,10 +639,16 @@ class EventService {
     String? repeatFrequency,
     int? repeatCount,
     DateTime? repeatUntil,
+    List<String>? repeatDates,
+    bool appRecurrence = false,
   }) async {
     final response = await SessionTransport.client
         .post(
-          Uri.parse('$_apiBase/events'),
+          Uri.parse(
+            appRecurrence
+                ? '$_apiBase/app/events/recurring'
+                : '$_apiBase/events',
+          ),
           headers: {
             'Content-Type': 'application/json',
             'Authorization': 'Bearer $token',
@@ -664,6 +670,7 @@ class EventService {
             'repeatFrequency': repeatFrequency,
             'repeatCount': repeatCount,
             'repeatUntil': repeatUntil?.toUtc().toIso8601String(),
+            'repeatDates': ?repeatDates,
             'beginnerFriendly': beginnerFriendly,
             'visibility': 'public',
             'minAge': minAge,

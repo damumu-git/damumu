@@ -7,9 +7,16 @@ public static class RecurringEventEndpoints
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
+    internal static DateTime? PlanOccurrence(Dictionary<string, object?> plan, int index) =>
+        plan["occurrence_starts_at"] is DateTime[] dates
+            ? (index >= 0 && index < dates.Length ? dates[index] : null)
+            : Occurrence((DateTime)plan["first_starts_at"]!, (string)plan["frequency"]!, index);
+
     internal static DateTime? Occurrence(DateTime first, string frequency, int index)
     {
         if (frequency == "weekly") return first.AddDays(index * 7);
+        if (frequency == "biweekly") return first.AddDays(index * 14);
+        if (frequency == "daily") return first.AddDays(index);
         if (index == 0) return first;
         var koreanTime = first.AddHours(9);
         var found = 0;
@@ -25,7 +32,7 @@ public static class RecurringEventEndpoints
 
     internal static async Task<Guid> CreatePlanAsync(Db db, Guid userId, CreateEventRequest request, CancellationToken ct)
     {
-        if (request.RepeatFrequency is not ("weekly" or "monthly") ||
+        if (request.RepeatFrequency is not ("weekly" or "monthly") || request.RepeatDates is not null ||
             (request.RepeatCount.HasValue == request.RepeatUntil.HasValue))
             throw new ApiException(400, "recurrence_invalid", "请选择每周或每月，并选择场数或截至日期");
         var count = request.RepeatCount ?? 0;
@@ -57,22 +64,81 @@ public static class RecurringEventEndpoints
             throw new ApiException(400, "recurrence_range_invalid", "定期活动须从未来开始，计划跨度不超过6个月");
         if (request.EndsAt - request.StartsAt > TimeSpan.FromDays(7))
             throw new ApiException(400, "recurrence_duration_invalid", "单场定期活动时长不能超过7天");
-        var template = JsonSerializer.Serialize(request with { RepeatFrequency = null, RepeatCount = null, RepeatUntil = null, CoverMediaId = null }, JsonOptions);
+        return await SavePlanAsync(db, userId, request, count, null, ct);
+    }
+
+    internal static async Task<Guid> CreateAppPlanAsync(Db db, Guid userId, CreateEventRequest request, CancellationToken ct)
+    {
+        var dates = BuildAppSchedule(request, DateTime.UtcNow);
+        var levelLimit = await MemberPrivileges.RecurringLimitAsync(db, userId, ct);
+        if (dates.Length > levelLimit)
+            throw new ApiException(400, "recurrence_level_limit", $"你的等级每个定期计划最多安排 {levelLimit} 期（含首场）。");
+        return await SavePlanAsync(db, userId, request, dates.Length, dates, ct);
+    }
+
+    internal static DateTime[] BuildAppSchedule(CreateEventRequest request, DateTime now)
+    {
+        var first = request.StartsAt;
+        var duration = request.EndsAt - first;
+        if (first <= now || first.Year > 9997 || duration <= TimeSpan.Zero || duration > TimeSpan.FromDays(7))
+            throw new ApiException(400, "recurrence_duration_invalid", "定期活动须从未来开始，单场最长7天。");
+        if (request.RepeatUntil is not null) throw InvalidAppFrequency();
+        var dates = new List<DateTime> { first };
+        var koreanFirst = first.AddHours(9);
+        if (request.RepeatFrequency == "custom")
+        {
+            if (request.RepeatCount is not null || request.RepeatDates is not { Length: >= 1 and <= 4 } custom ||
+                custom.Distinct().Count() != custom.Length || custom.Any(day => day <= DateOnly.FromDateTime(koreanFirst)))
+                throw new ApiException(400, "recurrence_dates_invalid", "请在首场之后选择1至4个不同日期。");
+            foreach (var day in custom.Order())
+                dates.Add(day.ToDateTime(TimeOnly.FromDateTime(koreanFirst), DateTimeKind.Utc).AddHours(-9));
+        }
+        else
+        {
+            if (request.RepeatFrequency is not ("daily" or "weekly" or "biweekly" or "monthly") ||
+                request.RepeatCount is not (>= 2 and <= 9) || request.RepeatDates is not null)
+                throw InvalidAppFrequency();
+            for (var index = 1; index < request.RepeatCount; index++)
+            {
+                var occurrence = Occurrence(first, request.RepeatFrequency, index);
+                if (occurrence is null) throw InvalidAppFrequency();
+                dates.Add(occurrence.Value);
+            }
+        }
+        if (dates[^1] > koreanFirst.AddMonths(2).AddHours(-9) - duration)
+            throw new ApiException(400, "recurrence_range_invalid", "从首场开始到最后一场结束不得超过两个月。");
+        if (dates.Zip(dates.Skip(1)).Any(pair => pair.Second - pair.First < duration))
+            throw new ApiException(400, "recurrence_schedule_overlap", "重复场次的时间不能重叠。");
+        return dates.ToArray();
+    }
+
+    private static ApiException InvalidAppFrequency() => new(400, "recurrence_invalid", "请选择有效的重复频率及次数，最多重复8次。");
+
+    private static async Task<Guid> SavePlanAsync(Db db, Guid userId, CreateEventRequest request, int count, DateTime[]? dates, CancellationToken ct)
+    {
+        var template = JsonSerializer.Serialize(request with { RepeatFrequency = null, RepeatCount = null, RepeatUntil = null, RepeatDates = null, CoverMediaId = null }, JsonOptions);
         return await db.ScalarAsync<Guid>("""
-            INSERT INTO event_recurrence(organizer_user_id,frequency,occurrence_count,first_starts_at,first_ends_at,template)
-            VALUES(@userId,@frequency,@count,@startsAt,@endsAt,@template::jsonb) RETURNING id
-            """, new { userId, frequency = request.RepeatFrequency, count,
+            INSERT INTO event_recurrence(organizer_user_id,frequency,occurrence_count,first_starts_at,first_ends_at,template,occurrence_starts_at)
+            VALUES(@userId,@frequency,@count,@startsAt,@endsAt,@template::jsonb,@dates::timestamptz[]) RETURNING id
+            """, new { userId, frequency = request.RepeatFrequency, count, dates,
                 startsAt = request.StartsAt, endsAt = request.EndsAt, template }, ct);
     }
 
     public static void MapRecurringEventEndpoints(this RouteGroupBuilder api)
     {
+        api.MapPost("/app/events/recurring", (HttpContext context, CreateEventRequest request, Db db, CancellationToken ct) =>
+        {
+            var userId = ApiSupport.RequireUserId(context);
+            if (request.RepeatFrequency is null) throw InvalidAppFrequency();
+            return db.InTransactionAsync(transaction => EventEndpoints.CreateEventAsync(userId, request, transaction, ct, appRecurrence: true), ct);
+        });
+
         api.MapGet("/me/recurring-events", async (HttpContext context, Db db, CancellationToken ct) =>
         {
             context.Response.Headers.CacheControl = "private, no-store";
             var userId = ApiSupport.RequireUserId(context);
             var plans = await db.QueryAsync("""
-                SELECT id,frequency,occurrence_count,first_starts_at,first_ends_at,paused,
+                SELECT id,frequency,occurrence_count,first_starts_at,first_ends_at,paused,occurrence_starts_at,
                     template->>'title' AS title
                 FROM event_recurrence WHERE organizer_user_id=@userId
                 ORDER BY created_at DESC LIMIT 100
@@ -89,7 +155,7 @@ public static class RecurringEventEndpoints
                 var hasPending = false;
                 for (var index = 0; index < Convert.ToInt32(plan["occurrence_count"]); index++)
                 {
-                    var startsAt = Occurrence(first, (string)plan["frequency"]!, index);
+                    var startsAt = PlanOccurrence(plan, index);
                     if (!startsAt.HasValue) continue;
                     var existing = published.FirstOrDefault(row => Convert.ToInt32(row["recurrence_index"]) == index);
                     if (existing is null && startsAt > DateTime.UtcNow) hasPending = true;
@@ -98,6 +164,7 @@ public static class RecurringEventEndpoints
                             startsAt > DateTime.UtcNow && startsAt <= DateTime.UtcNow.AddDays(14) });
                 }
                 plan["occurrences"] = slots;
+                plan.Remove("occurrence_starts_at");
                 plan["completed"] = !hasPending;
             }
             return ApiSupport.Ok(plans);
@@ -112,7 +179,7 @@ public static class RecurringEventEndpoints
                 var plan = await transaction.QueryOneAsync("""
                     UPDATE event_recurrence SET paused=paused
                     WHERE id=@id AND organizer_user_id=@userId
-                    RETURNING frequency,occurrence_count,first_starts_at,first_ends_at,paused,template::text
+                    RETURNING frequency,occurrence_count,first_starts_at,first_ends_at,paused,template::text,occurrence_starts_at
                     """, new { id, userId }, ct) ?? throw new ApiException(404, "recurrence_not_found", "定期活动计划不存在");
                 var existing = await transaction.QueryOneAsync("""
                     SELECT id FROM event WHERE recurrence_id=@id AND recurrence_index=@index
@@ -123,7 +190,7 @@ public static class RecurringEventEndpoints
                 if (index < 1 || index >= Convert.ToInt32(plan["occurrence_count"]))
                     throw new ApiException(400, "recurrence_index_invalid", "该场次超出计划范围");
                 var first = (DateTime)plan["first_starts_at"]!;
-                var startsAt = Occurrence(first, (string)plan["frequency"]!, index);
+                var startsAt = PlanOccurrence(plan, index);
                 if (!startsAt.HasValue)
                     throw new ApiException(400, "recurrence_date_missing", "当月没有对应日期，该场次已跳过");
                 if (startsAt <= DateTime.UtcNow || startsAt > DateTime.UtcNow.AddDays(14))

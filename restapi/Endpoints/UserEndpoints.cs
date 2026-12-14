@@ -351,12 +351,12 @@ public static class UserEndpoints
             var position = ActivityCursor.Decode(cursor);
             q = string.IsNullOrWhiteSpace(q) ? null : q.Trim();
             if (q?.Length > 100) throw new ApiException(400, "query_invalid", "搜索内容请限制在100字以内");
-            if (eventState is not (null or "all" or "upcoming" or "ended" or "cancelled" or "history" or "feedback"))
+            if (eventState is not (null or "all" or "upcoming" or "ended" or "cancelled" or "history" or "feedback" or "recurring"))
                 throw new ApiException(400, "event_state_invalid", "请选择有效活动状态");
             var rows = await db.QueryAsync(
                 $"""
                 WITH records AS (
-                SELECT e.id, e.organizer_user_id, e.title, e.description,
+                SELECT e.id, e.organizer_user_id, e.title, e.description, e.created_at,
                        e.status AS event_status, e.visibility, e.cancellation_reason,
                        e.cover_media_id, e.cover_review_status, e.cover_review_reason,
                        {ActivityQueries.CoverThumbnail},
@@ -415,6 +415,7 @@ public static class UserEndpoints
                   AND (@owned::boolean IS NULL OR (organizer_user_id=@userId)=@owned)
                   AND (@eventState IS NULL OR @eventState='all'
                     OR (@eventState='cancelled' AND event_status='cancelled')
+                    OR (@eventState='recurring' AND is_recurring)
                     OR (@eventState='feedback' AND feedback_pending)
                     OR (@eventState='upcoming' AND event_status NOT IN ('cancelled','completed') AND (ends_at IS NULL OR ends_at>now()))
                     OR (@eventState='ended' AND event_status<>'cancelled' AND (event_status='completed' OR ends_at<=now()))

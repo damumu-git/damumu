@@ -289,6 +289,7 @@ api.MapFeedbackEndpoints();
 api.MapAdminEndpoints();
 api.MapMemberLevelEndpoints();
 api.MapHomeBannerEndpoints();
+api.MapMyActivityFilterEndpoints();
 api.MapSuggestionEndpoints();
 api.MapContentFilterEndpoints();
 api.MapRealtimeEndpoints();

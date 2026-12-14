@@ -799,9 +799,11 @@ public static class EventEndpoints
 
     internal static async Task<IResult> CreateEventAsync(
         Guid userId, CreateEventRequest request, Db db, CancellationToken ct,
-        Guid? existingRecurrenceId = null, int occurrenceIndex = 0)
+        Guid? existingRecurrenceId = null, int occurrenceIndex = 0, bool appRecurrence = false)
     {
         await db.ExecuteAsync("SELECT lock_event_user(@userId)", new { userId }, ct);
+        if (!appRecurrence && request.RepeatDates is not null)
+            throw new ApiException(400, "recurrence_invalid", "自定义重复日期需通过 App 定期活动发布入口提交。");
         await MemberPrivileges.CheckPublicationAsync(db, userId, request.RepeatFrequency is not null || existingRecurrenceId.HasValue, ct);
         if (request.ApprovalMode is not (null or "manual" or "auto" or "automatic"))
             throw new ApiException(400, "approval_mode_invalid", "请选择有效的报名方式");
@@ -839,7 +841,9 @@ public static class EventEndpoints
 
         var recurrenceId = existingRecurrenceId;
         if (request.RepeatFrequency is not null && existingRecurrenceId is null)
-            recurrenceId = await RecurringEventEndpoints.CreatePlanAsync(db, userId, request, ct);
+            recurrenceId = appRecurrence
+                ? await RecurringEventEndpoints.CreateAppPlanAsync(db, userId, request, ct)
+                : await RecurringEventEndpoints.CreatePlanAsync(db, userId, request, ct);
         var eventId = Guid.NewGuid();
         Guid? placeId = null;
         if (request.Place is not null)
@@ -992,7 +996,8 @@ public sealed record CreateEventRequest(
     Guid? CoverMediaId,
     string? RepeatFrequency = null,
     short? RepeatCount = null,
-    DateTime? RepeatUntil = null);
+    DateTime? RepeatUntil = null,
+    DateOnly[]? RepeatDates = null);
 public sealed record UpdateEventRequest(
     string? Title,
     string? Description,

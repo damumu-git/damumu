@@ -73,7 +73,10 @@ void main() {
         ],
       },
     });
-    final client = MockClient((_) async {
+    final client = MockClient((request) async {
+      if (request.url.path == '/api/v1/app/my-activity-filters') {
+        return jsonResponse('{"data":[]}', 200);
+      }
       if (++requests == 1) return jsonResponse(activities, 200);
       return response.future;
     });
@@ -143,6 +146,9 @@ void main() {
       var attempts = 0;
       var cancelled = false;
       final client = MockClient((request) async {
+        if (request.url.path == '/api/v1/app/my-activity-filters') {
+          return jsonResponse('{"error":{"message":"Unavailable"}}', 404);
+        }
         expect(request.headers['Authorization'], 'Bearer test-token');
         if (request.url.path.endsWith('/cancel')) {
           attempts++;
@@ -180,7 +186,7 @@ void main() {
           const DaziApp(home: MyActivitiesPage(token: 'test-token')),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.text('我发起的'));
+        await tester.tap(find.widgetWithText(Tab, '我发布的'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('活动管理'));
         await tester.pumpAndSettle();

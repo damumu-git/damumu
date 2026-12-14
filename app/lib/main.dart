@@ -23,6 +23,8 @@ import 'activity_text.dart';
 import 'activity_series.dart';
 import 'community_groups.dart';
 import 'recurring_activities.dart';
+import 'my_activity_filters.dart';
+import 'app_repeat_editor.dart';
 import 'member_profile.dart';
 import 'member_level_guide.dart';
 import 'member_level_catalog.dart';
@@ -1140,6 +1142,13 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   final _bannerKey = GlobalKey<HomeBannerState>();
   bool _mine = false;
+  String? _mineToken;
+  String? _mineUserId;
+  final _mineRows = <Map<String, dynamic>>[];
+  String? _mineCursor;
+  bool _mineLoading = false;
+  bool _mineFailed = false;
+  int _mineRequest = 0;
   final LocationService _locationService = LocationService();
   final TextEditingController _searchController = TextEditingController();
   final Set<String> _selectedFilters = {};
@@ -1152,6 +1161,16 @@ class _HomePageState extends State<HomePage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final auth = AuthScope.of(context);
+    final userId = auth.user?.id;
+    if (userId != _mineUserId || (auth.token == null && _mineToken != null)) {
+      _mine = _mineLoading = _mineFailed = false;
+      _mineRows.clear();
+      _mineCursor = null;
+      _mineRequest++;
+    }
+    _mineUserId = userId;
+    _mineToken = auth.token;
     final language = Localizations.localeOf(context).languageCode;
     if (_locationLanguage == language) return;
     _locationLanguage = language;
@@ -1164,9 +1183,55 @@ class _HomePageState extends State<HomePage> {
     super.dispose();
   }
 
+  Future<void> _loadMine({bool append = false}) async {
+    final token = _mineToken;
+    if (token == null || (append && (_mineLoading || _mineCursor == null))) {
+      return;
+    }
+    final request = ++_mineRequest;
+    setState(() {
+      _mineLoading = true;
+      _mineFailed = false;
+    });
+    try {
+      final page = await EventService.myActivityPage(
+        token,
+        state: 'upcoming',
+        confirmedOnly: true,
+        cursor: append ? _mineCursor : null,
+      );
+      if (!mounted || request != _mineRequest) return;
+      setState(() {
+        if (!append) _mineRows.clear();
+        final seen = _mineRows.map((row) => row['id']).toSet();
+        _mineRows.addAll(page.items.where((row) => seen.add(row['id'])));
+        _mineCursor = page.hasMore ? page.nextCursor : null;
+        _mineLoading = false;
+      });
+    } catch (_) {
+      if (!mounted || request != _mineRequest) return;
+      setState(() {
+        _mineFailed = true;
+        _mineLoading = false;
+      });
+    }
+  }
+
   List<EventItem> get _visibleEvents {
     final query = _searchController.text.trim().toLowerCase();
-    final events = widget.events.where((event) {
+    final nearbyById = _mine
+        ? {
+            for (final event in widget.events)
+              event.apiId: event.localizedContent,
+          }
+        : const <String?, Map<String, dynamic>?>{};
+    final source = _mine
+        ? _mineRows.map(
+            (row) =>
+                _eventFromApi(context, {...?nearbyById[row['id']], ...row}),
+          )
+        : widget.events;
+    final events = source.where((event) {
       if (event.isExpired) return false;
       final searchable = [
         activityText(context, event.localizedContent, 'title', event.title),
@@ -1412,14 +1477,9 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     final events = _visibleEvents;
     final token = AuthScope.of(context).token;
-    if (_mine && token != null) {
-      return Column(
-        children: [
-          PagePadding(child: _homeTabs()),
-          Expanded(child: MyActivitiesPage(token: token, embedded: true)),
-        ],
-      );
-    }
+    final loading = _mine ? _mineLoading && _mineRows.isEmpty : widget.loading;
+    final failed = _mine ? _mineFailed && _mineRows.isEmpty : widget.loadFailed;
+    final title = context.tr(_mine ? 'myEvents' : 'nearbyMoments');
     final list = CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -1581,13 +1641,14 @@ class _HomePageState extends State<HomePage> {
                   const SizedBox(height: 22),
                   SectionTitle(
                     title:
-                        _searchController.text.isEmpty &&
+                        !_mine &&
+                            _searchController.text.isEmpty &&
                             _selectedFilters.isEmpty &&
                             widget.totalCount != null &&
                             !widget.loading &&
                             !widget.loadFailed
-                        ? '${context.tr('nearbyMoments')} · ${widget.totalCount}'
-                        : context.tr('nearbyMoments'),
+                        ? '$title · ${widget.totalCount}'
+                        : title,
                     action:
                         _searchController.text.isNotEmpty ||
                             _selectedFilters.isNotEmpty
@@ -1602,10 +1663,14 @@ class _HomePageState extends State<HomePage> {
         ),
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 30),
-          sliver: widget.loading
+          sliver: loading
               ? const SliverToBoxAdapter(child: _EventListSkeleton())
-              : widget.loadFailed
-              ? SliverToBoxAdapter(child: LoadFailure(onRetry: widget.onRetry))
+              : failed
+              ? SliverToBoxAdapter(
+                  child: LoadFailure(
+                    onRetry: _mine ? _loadMine : widget.onRetry,
+                  ),
+                )
               : events.isEmpty
               ? SliverToBoxAdapter(child: _EmptySearch(onClear: _clearFilters))
               : kIsWeb
@@ -1644,7 +1709,26 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
         ),
-        if (!widget.loading && !widget.loadFailed && widget.footer != null)
+        if (_mine &&
+            !loading &&
+            !failed &&
+            (_mineCursor != null || _mineFailed))
+          SliverToBoxAdapter(
+            child: Center(
+              child: TextButton(
+                onPressed: _mineLoading
+                    ? null
+                    : () => _loadMine(append: _mineCursor != null),
+                child: Text(
+                  context.tr(_mineFailed ? 'refresh' : 'myActivityLoadMore'),
+                ),
+              ),
+            ),
+          ),
+        if (!_mine &&
+            !widget.loading &&
+            !widget.loadFailed &&
+            widget.footer != null)
           SliverToBoxAdapter(child: widget.footer!),
       ],
     );
@@ -1653,7 +1737,7 @@ class _HomePageState extends State<HomePage> {
         : RefreshIndicator(
             onRefresh: () async {
               await Future.wait([
-                widget.onRefresh!(),
+                _mine ? _loadMine() : widget.onRefresh!(),
                 if (_bannerKey.currentState case final banner?)
                   banner.refresh(),
               ]);
@@ -1673,7 +1757,11 @@ class _HomePageState extends State<HomePage> {
       ChoiceChip(
         label: Text(context.tr('myEvents')),
         selected: _mine,
-        onSelected: (_) => setState(() => _mine = true),
+        onSelected: (_) {
+          if (_mine) return;
+          setState(() => _mine = true);
+          unawaited(_loadMine());
+        },
       ),
     ],
   );
@@ -4783,6 +4871,7 @@ class _CreateEventPageState extends State<CreateEventPage> {
         _beginnerFriendly = data['beginner_friendly_claimed'] == true;
         _startsAt = null;
         _endsAt = null;
+        _repeat = const AppRepeat();
         _step = 0;
       });
     } catch (_) {
@@ -4823,6 +4912,18 @@ class _CreateEventPageState extends State<CreateEventPage> {
   bool _coverBusy = false;
   DateTime? _startsAt;
   DateTime? _endsAt;
+  AppRepeat _repeat = const AppRepeat();
+
+  int get _recurringLimit {
+    final level = AuthScope.of(context).user?.memberLevel;
+    return MemberLevelCatalog.of(context)[level]?.recurring ??
+        switch (level) {
+          3 => 4,
+          4 => 12,
+          _ => 0,
+        };
+  }
+
   String? _cityCode;
   String? _districtCode;
   String _city = '';
@@ -5375,6 +5476,16 @@ class _CreateEventPageState extends State<CreateEventPage> {
         ),
       ),
       const SizedBox(height: 18),
+      if (!kIsWeb && _startsAt != null && _endsAt != null) ...[
+        AppRepeatEditor(
+          value: _repeat,
+          start: _startsAt!,
+          end: _endsAt!,
+          levelLimit: _recurringLimit,
+          onChanged: (value) => setState(() => _repeat = value),
+        ),
+        const SizedBox(height: 18),
+      ],
       FutureBuilder<List<AdministrativeRegion>>(
         future: _regionFuture,
         builder: (context, snapshot) {
@@ -5756,6 +5867,14 @@ class _CreateEventPageState extends State<CreateEventPage> {
       ).showSnackBar(const SnackBar(content: Text('请选择城市和所在区域')));
       return;
     }
+    if (_step >= 1 &&
+        _repeat.enabled &&
+        !_repeat.fits(_startsAt!, _endsAt!, _recurringLimit)) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(context.tr('appRepeatInvalid'))));
+      return;
+    }
     if (_step < 2) {
       setState(() => _step++);
       return;
@@ -5813,6 +5932,10 @@ class _CreateEventPageState extends State<CreateEventPage> {
         approvalRequired: _approval,
         beginnerFriendly: _beginnerFriendly,
         meetingPoint: _meetingPoint.text,
+        appRecurrence: _repeat.enabled,
+        repeatFrequency: _repeat.frequency,
+        repeatCount: _repeat.occurrenceCount,
+        repeatDates: _repeat.requestedDates,
       );
       createdEventId = created.id;
       createdBeginnerFriendly = created.beginnerFriendly;
@@ -5887,6 +6010,7 @@ class _CreateEventPageState extends State<CreateEventPage> {
       _step = 0;
       _startsAt = null;
       _endsAt = null;
+      _repeat = const AppRepeat();
       _beginnerFriendly = false;
       _costChoice = 'free';
       _minAge = null;
@@ -8943,11 +9067,9 @@ class MyActivitiesPage extends StatefulWidget {
   const MyActivitiesPage({
     required this.token,
     this.selectSource = false,
-    this.embedded = false,
     super.key,
   });
   final bool selectSource;
-  final bool embedded;
   final String token;
 
   @override
@@ -8956,7 +9078,9 @@ class MyActivitiesPage extends StatefulWidget {
 
 class _MyActivitiesPageState extends State<MyActivitiesPage> {
   bool _owned = false;
-  String _activityState = 'upcoming';
+  MyActivityFilter? _filter;
+  List<MyActivityFilter> _filters = MyActivityFilter.defaults;
+  String get _activityState => _filter?.state ?? 'all';
   final _search = TextEditingController();
   final List<Map<String, dynamic>> _rows = [];
   Timer? _searchDebounce;
@@ -8969,7 +9093,31 @@ class _MyActivitiesPageState extends State<MyActivitiesPage> {
 
   Future<void> _reload() => _load(reset: true);
 
-  Future<void> _refresh() => _load(reset: true, preserveRows: true);
+  Future<void> _refresh() async {
+    await _reloadFilters(reloadSelection: false);
+    if (mounted) await _load(reset: true, preserveRows: true);
+  }
+
+  Future<void> _reloadFilters({bool reloadSelection = true}) async {
+    if (widget.selectSource) return;
+    try {
+      final filters = await MyActivityFilter.load();
+      if (!mounted) return;
+      final selected = filters
+          .where(
+            (filter) => filter.id == _filter?.id && filter.appliesTo(_owned),
+          )
+          .firstOrNull;
+      final stateChanged = _activityState != (selected?.state ?? 'all');
+      setState(() {
+        _filters = filters;
+        _filter = selected;
+      });
+      if (stateChanged && reloadSelection) await _reload();
+    } catch (_) {
+      // Keep usable status filters during an outage or an API rollout.
+    }
+  }
 
   Future<void> _load({bool reset = false, bool preserveRows = false}) async {
     if (!reset && (_loadingMore || !_hasMore)) return;
@@ -8993,7 +9141,6 @@ class _MyActivitiesPageState extends State<MyActivitiesPage> {
         query: _search.text,
         state: widget.selectSource ? 'all' : _activityState,
         owned: widget.selectSource || _owned,
-        confirmedOnly: widget.embedded,
       );
       if (!mounted || generation != _generation) return;
       setState(() {
@@ -9018,6 +9165,7 @@ class _MyActivitiesPageState extends State<MyActivitiesPage> {
   void initState() {
     super.initState();
     _reload();
+    unawaited(_reloadFilters());
   }
 
   @override
@@ -9033,7 +9181,6 @@ class _MyActivitiesPageState extends State<MyActivitiesPage> {
 
   Widget _buildPage(BuildContext context) => Scaffold(
     appBar: AppBar(
-      automaticallyImplyLeading: !widget.embedded,
       title: Text(
         widget.selectSource
             ? context.tr('createFromPrevious')
@@ -9053,7 +9200,7 @@ class _MyActivitiesPageState extends State<MyActivitiesPage> {
               ),
             ),
           ),
-        if (!widget.embedded) const _HomeAction(),
+        const _HomeAction(),
       ],
     ),
     body: Column(
@@ -9064,47 +9211,49 @@ class _MyActivitiesPageState extends State<MyActivitiesPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final owned in [false, true])
-                      ChoiceChip(
-                        label: Text(
-                          context.tr(
-                            owned ? 'myActivityHosted' : 'myActivityJoined',
+                DefaultTabController(
+                  length: 2,
+                  initialIndex: _owned ? 1 : 0,
+                  child: TabBar(
+                    labelStyle: const TextStyle(fontWeight: FontWeight.w800),
+                    tabs: [
+                      Tab(text: context.tr('myActivityJoined')),
+                      Tab(text: context.tr('myActivityHosted')),
+                    ],
+                    onTap: (index) {
+                      final owned = index == 1;
+                      if (owned == _owned) return;
+                      _owned = owned;
+                      if (_filter?.appliesTo(owned) == false) _filter = null;
+                      _reload();
+                    },
+                  ),
+                ),
+                if (_filters.any((filter) => filter.appliesTo(_owned))) ...[
+                  const SizedBox(height: 6),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final filter in _filters.where(
+                          (filter) => filter.appliesTo(_owned),
+                        ))
+                          Padding(
+                            padding: const EdgeInsetsDirectional.only(end: 8),
+                            child: FilterChip(
+                              label: Text(filter.label(context)),
+                              showCheckmark: false,
+                              selected: _filter?.id == filter.id,
+                              onSelected: (selected) {
+                                _filter = selected ? filter : null;
+                                _reload();
+                              },
+                            ),
                           ),
-                        ),
-                        selected: _owned == owned,
-                        onSelected: (_) {
-                          if (_owned == owned) return;
-                          _owned = owned;
-                          if (_owned && _activityState == 'feedback') {
-                            _activityState = 'upcoming';
-                          }
-                          _reload();
-                        },
-                      ),
-                  ],
-                ),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final (state, label) in [
-                      ('upcoming', 'myActivityCurrent'),
-                      if (!_owned) ('feedback', 'myActivityPendingFeedback'),
-                      ('history', 'myActivityHistory'),
-                    ])
-                      ChoiceChip(
-                        label: Text(context.tr(label)),
-                        selected: _activityState == state,
-                        onSelected: (_) {
-                          if (_activityState == state) return;
-                          _activityState = state;
-                          _reload();
-                        },
-                      ),
-                  ],
-                ),
+                      ],
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -9171,11 +9320,13 @@ class _MyActivitiesPageState extends State<MyActivitiesPage> {
               : rows.length + (_hasMore || _failed ? 1 : 0),
           separatorBuilder: (_, _) => const SizedBox(height: 12),
           itemBuilder: (context, index) {
-            if (rows.isEmpty && !_hasMore && !_failed)
+            if (rows.isEmpty && !_hasMore && !_failed) {
               return Center(child: Text(emptyText));
+            }
             if (index >= rows.length) {
-              if (_loadingMore)
+              if (_loadingMore) {
                 return const Center(child: CircularProgressIndicator());
+              }
               return Center(
                 child: TextButton(
                   onPressed: _failed ? _refresh : _load,
@@ -9197,85 +9348,107 @@ class _MyActivitiesPageState extends State<MyActivitiesPage> {
                 (endsAt != null && !endsAt.isAfter(DateTime.now()));
             final cancelled = row['event_status'] == 'cancelled';
             final price = (row['price_amount'] as num?)?.toInt() ?? 0;
+            final event = _eventFromApi(context, row);
             return Card(
-              child: ListTile(
-                contentPadding: const EdgeInsets.all(14),
-                leading: CircleAvatar(
-                  backgroundColor: _mint,
-                  child: EmojiPicture(
-                    '${row['category_icon'] ?? '✨'}',
-                    url: row['category_icon_url'] as String?,
+              clipBehavior: Clip.antiAlias,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: Opacity(
+                        opacity: .10,
+                        child: _ActivityCategoryCover(
+                          event: event,
+                          coverUrl: event.coverUrl,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-                title: Text(
-                  activityText(context, row, 'title', '${row['title'] ?? ''}'),
-                  style: const TextStyle(fontWeight: FontWeight.w800),
-                ),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (cancelled || isPast)
-                      Chip(
-                        avatar: Icon(
-                          cancelled
-                              ? Icons.cancel_outlined
-                              : Icons.event_available_outlined,
-                          color: cancelled
-                              ? Colors.red.shade900
-                              : Colors.blueGrey.shade900,
-                          size: 16,
-                        ),
-                        label: Text(
-                          context.tr(
-                            cancelled ? 'eventCancelled' : 'pastActivity',
-                          ),
-                          style: TextStyle(
-                            color: cancelled
-                                ? Colors.red.shade900
-                                : Colors.blueGrey.shade900,
-                          ),
-                        ),
-                        backgroundColor: cancelled
-                            ? Colors.red.shade50
-                            : Colors.blueGrey.shade50,
-                        visualDensity: VisualDensity.compact,
-                      ),
-                    ActivityListTags(
-                      data: row,
-                      category: row['category_name'] as String? ?? '',
-                      owned: organizedByMe,
-                    ),
-                    Text(
-                      '${_activityArea(row, Localizations.localeOf(context).languageCode)}\n'
-                      '${_formatActivityDate(startsAt)} · ${activityPrice(context, price)}',
-                    ),
-                  ],
-                ),
-                isThreeLine: true,
-                trailing: organizedByMe && !widget.selectSource
-                    ? TextButton(
-                        onPressed: () => _openManagement(row),
-                        child: Text(context.tr('activityManagement')),
-                      )
-                    : const Icon(Icons.chevron_right),
-                onTap: () async {
-                  if (widget.selectSource) {
-                    Navigator.of(context).pop('${row['id']}');
-                    return;
-                  }
-                  await Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => EventDetailPage(
-                        event: _eventFromApi(context, row),
-                        onChanged: () {},
-                        onOpenMyActivities: () => _openManagement(row),
+                  ListTile(
+                    contentPadding: const EdgeInsets.all(14),
+                    leading: CircleAvatar(
+                      backgroundColor: _mint,
+                      child: EmojiPicture(
+                        '${row['category_icon'] ?? '✨'}',
+                        url: row['category_icon_url'] as String?,
                       ),
                     ),
-                  );
-                  if (mounted) {
-                    _reload();
-                  }
-                },
+                    title: Text(
+                      activityText(
+                        context,
+                        row,
+                        'title',
+                        '${row['title'] ?? ''}',
+                      ),
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (cancelled || isPast)
+                          Chip(
+                            avatar: Icon(
+                              cancelled
+                                  ? Icons.cancel_outlined
+                                  : Icons.event_available_outlined,
+                              color: cancelled
+                                  ? Colors.red.shade900
+                                  : Colors.blueGrey.shade900,
+                              size: 16,
+                            ),
+                            label: Text(
+                              context.tr(
+                                cancelled ? 'eventCancelled' : 'pastActivity',
+                              ),
+                              style: TextStyle(
+                                color: cancelled
+                                    ? Colors.red.shade900
+                                    : Colors.blueGrey.shade900,
+                              ),
+                            ),
+                            backgroundColor: cancelled
+                                ? Colors.red.shade50
+                                : Colors.blueGrey.shade50,
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        ActivityListTags(
+                          data: row,
+                          category: row['category_name'] as String? ?? '',
+                          owned: organizedByMe,
+                        ),
+                        Text(
+                          '${_activityArea(row, Localizations.localeOf(context).languageCode)}\n'
+                          '${_formatActivityDate(startsAt)} · ${activityPrice(context, price)}',
+                        ),
+                      ],
+                    ),
+                    isThreeLine: true,
+                    trailing: organizedByMe && !widget.selectSource
+                        ? TextButton(
+                            onPressed: () => _openManagement(row),
+                            child: Text(context.tr('activityManagement')),
+                          )
+                        : const Icon(Icons.chevron_right),
+                    onTap: () async {
+                      if (widget.selectSource) {
+                        Navigator.of(context).pop('${row['id']}');
+                        return;
+                      }
+                      await Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => EventDetailPage(
+                            event: event,
+                            onChanged: () {},
+                            onOpenMyActivities: () => _openManagement(row),
+                          ),
+                        ),
+                      );
+                      if (mounted) {
+                        _reload();
+                      }
+                    },
+                  ),
+                ],
               ),
             );
           },

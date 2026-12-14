@@ -1,6 +1,7 @@
 import WebGuides from './WebGuides.jsx'
 import MemberLevels, { UserMemberLevel } from './MemberLevels.jsx'
 import HomeBanners from './HomeBanners.jsx'
+import MyActivityFilters from './MyActivityFilters.jsx'
 import ActivitySeries from './ActivitySeries.jsx'
 import ContentFilterPage from './ContentFilterPage.jsx'
 import AdminNavIcon from './AdminNavIcon.jsx'
@@ -30,6 +31,7 @@ const navigation = [
   { id: 'suggestions', label: '用户建议' },
   { id: 'categories', label: '分类配置' },
   { id: 'member-levels', label: '会员等级' },
+  { id: 'my-activity-filters', label: 'App 活动筛选标签' },
   { id: 'regions', label: '地区管理' },
   { id: 'emoji-assets', label: '图标素材' },
   { id: 'avatars', label: '系统头像' },
@@ -1323,7 +1325,7 @@ function Settings() {
   )
 }
 
-const pages = { 'home-banners': HomeBanners, 'member-levels': MemberLevels, 'web-guides': WebGuides, 'activity-series': ActivitySeries, 'content-filter': ContentFilterPage, 'emoji-assets': EmojiAssetManager, dashboard: Dashboard, users: Users, events: Events, messages: Messages, reports: Reports, suggestions: Suggestions, categories: Categories, regions: Regions, avatars: SystemAvatars, audit: Audit, 'event-log': EventLogPage, settings: Settings }
+const pages = { 'home-banners': HomeBanners, 'my-activity-filters': MyActivityFilters, 'member-levels': MemberLevels, 'web-guides': WebGuides, 'activity-series': ActivitySeries, 'content-filter': ContentFilterPage, 'emoji-assets': EmojiAssetManager, dashboard: Dashboard, users: Users, events: Events, messages: Messages, reports: Reports, suggestions: Suggestions, categories: Categories, regions: Regions, avatars: SystemAvatars, audit: Audit, 'event-log': EventLogPage, settings: Settings }
 
 function AnnouncementDialog({ onClose }) {
   const [title, setTitle] = useState('')
@@ -1395,7 +1397,7 @@ function App() {
           {item.id === 'users' && <div className="nav-section-label">业务管理</div>}
           {item.id === 'categories' && <div className="nav-section-label">系统配置</div>}
           <button aria-current={active === item.id ? 'page' : undefined} className={active === item.id ? 'active' : ''} onClick={() => { if (item.id === 'messages') setMessageEventFilter(null); setActive(item.id); setMobileNav(false) }}>
-            <AdminNavIcon name={['suggestions', 'content-filter'].includes(item.id) ? 'reports' : item.id === 'member-levels' ? 'users' : item.id} /><span>{item.label}</span>
+            <AdminNavIcon name={['suggestions', 'content-filter'].includes(item.id) ? 'reports' : item.id === 'member-levels' ? 'users' : item.id === 'my-activity-filters' ? 'categories' : item.id} /><span>{item.label}</span>
             {item.id === 'events' && pendingCovers > 0 && <span className="cover-review-count" aria-label={`${pendingCovers} 张图片待审`}>{pendingCovers}</span>}
           </button>
           </Fragment>
