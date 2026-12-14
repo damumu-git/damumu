@@ -28,6 +28,8 @@
 .home-banner-controls button { min-width: 2.75rem; min-height: 2.75rem; border: 1px solid #dce2f4; border-radius: 999px; background: white; color: #203154; font: inherit; cursor: pointer; }
 .home-banner-controls output { color: #465673; font-variant-numeric: tabular-nums; }
 .home-banners [hidden], .home-banners[hidden] { display: none; }
+.home-banners[aria-busy="true"] > .home-banner-card { background: #eef2f8; box-shadow: none; }
+.home-banners[aria-busy="true"] > .home-banner-card::before { content: none; }
 .has-home-banner > .hero { min-height: 0; padding-block: 1.15rem .5rem; background: none; overflow: visible; }
 .has-home-banner > .hero::before { content: none; }
 .has-home-banner > .hero :is(.eyebrow, .intro) { display: none; }

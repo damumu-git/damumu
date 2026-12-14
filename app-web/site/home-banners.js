@@ -2,14 +2,33 @@ const themes = new Set(['ocean', 'violet', 'forest']);
 
 export async function loadHomeBanners(request) {
   const region = document.querySelector('#home-banners');
-  const items = await request('/home-banners?surface=web').catch(() => []);
-  if (!Array.isArray(items) || !items.length) return;
-
+  const browse = region.parentElement;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5000);
   const language = document.documentElement.lang.split('-')[0];
-  const slides = items.flatMap((item) => {
-    const copy = item.copy?.[language] ?? item.copy?.zh;
-    return copy?.title && item.image_url ? [{ ...item, copy }] : [];
-  });
+  let slides = [];
+
+  region.setAttribute('aria-busy', 'true');
+  region.hidden = false;
+  browse.classList.add('has-home-banner');
+  try {
+    const items = await request('/home-banners?surface=web', { signal: controller.signal });
+    if (Array.isArray(items)) {
+      slides = items.flatMap((item) => {
+        const copy = item?.copy?.[language] ?? item?.copy?.zh;
+        return copy?.title && item.image_url ? [{ ...item, copy }] : [];
+      });
+    }
+  } catch {
+    // The fallback hero remains available when the banner service cannot respond.
+  } finally {
+    clearTimeout(timeout);
+    region.removeAttribute('aria-busy');
+    if (!slides.length) {
+      region.hidden = true;
+      browse.classList.remove('has-home-banner');
+    }
+  }
   if (!slides.length) return;
 
   const card = region.querySelector('.home-banner-card');
@@ -49,6 +68,4 @@ export async function loadHomeBanners(request) {
   controls.querySelector('[data-next]').addEventListener('click', () => step(1));
   controls.hidden = slides.length < 2;
   show();
-  region.hidden = false;
-  region.parentElement.classList.add('has-home-banner');
 }
