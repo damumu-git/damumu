@@ -2244,6 +2244,8 @@ async function route() {
     if (path === "/explore") {
       const following = new URLSearchParams(location.search).get("feed") === "following";
       if (following && !session) return requireLogin(() => {});
+      browse.classList.add("discover-browse");
+      void loadHomeBanners(request);
       $("#filters").append(actionLink("清除筛选", following ? "/explore?feed=following" : "/explore", "text-button"));
       const toolbar = $("#gallery .toolbar");
       const actions = node("div", null, "discover-toolbar-actions");
