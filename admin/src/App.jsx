@@ -1,5 +1,6 @@
 import WebGuides from './WebGuides.jsx'
 import MemberLevels, { UserMemberLevel } from './MemberLevels.jsx'
+import HomeBanners from './HomeBanners.jsx'
 import ActivitySeries from './ActivitySeries.jsx'
 import ContentFilterPage from './ContentFilterPage.jsx'
 import AdminNavIcon from './AdminNavIcon.jsx'
@@ -28,6 +29,7 @@ const navigation = [
   { id: 'suggestions', label: '用户建议' },
   { id: 'categories', label: '分类配置' },
   { id: 'member-levels', label: '会员等级' },
+  { id: 'home-banners', label: '首页 Banner' },
   { id: 'regions', label: '地区管理' },
   { id: 'emoji-assets', label: '图标素材' },
   { id: 'avatars', label: '系统头像' },
@@ -1321,7 +1323,7 @@ function Settings() {
   )
 }
 
-const pages = { 'member-levels': MemberLevels, 'web-guides': WebGuides, 'activity-series': ActivitySeries, 'content-filter': ContentFilterPage, 'emoji-assets': EmojiAssetManager, dashboard: Dashboard, users: Users, events: Events, messages: Messages, reports: Reports, suggestions: Suggestions, categories: Categories, regions: Regions, avatars: SystemAvatars, audit: Audit, 'event-log': EventLogPage, settings: Settings }
+const pages = { 'home-banners': HomeBanners, 'member-levels': MemberLevels, 'web-guides': WebGuides, 'activity-series': ActivitySeries, 'content-filter': ContentFilterPage, 'emoji-assets': EmojiAssetManager, dashboard: Dashboard, users: Users, events: Events, messages: Messages, reports: Reports, suggestions: Suggestions, categories: Categories, regions: Regions, avatars: SystemAvatars, audit: Audit, 'event-log': EventLogPage, settings: Settings }
 
 function AnnouncementDialog({ onClose }) {
   const [title, setTitle] = useState('')

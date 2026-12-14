@@ -1,0 +1,25 @@
+.banner-admin { padding: clamp(14px, 3vw, 26px); }
+.banner-admin-head, .banner-actions, .banner-locales { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.banner-admin-head, .banner-actions { justify-content: space-between; }
+.banner-admin-list, .banner-editor, .banner-fields { display: grid; gap: 14px; }
+.banner-admin-list article { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding-block: 12px; border-bottom: 1px solid var(--line, #dce1e7); }
+.banner-admin-list img { width: 76px; aspect-ratio: 2 / 1; object-fit: cover; border-radius: 5px; background: #edf3f8; }
+.banner-admin-list :is(h4, p) { margin: 0 0 3px; overflow-wrap: anywhere; }
+.banner-fields { min-width: 0; border: 1px solid var(--line, #dce1e7); border-radius: 6px; padding: 14px; }
+.banner-fields label { display: grid; gap: 5px; min-width: 0; }
+.banner-fields :is(input:not([type=checkbox]):not([type=file]), select) { width: 100%; min-width: 0; }
+.banner-fields .banner-enabled { display: flex; align-items: center; gap: 8px; }
+.banner-schedule, .banner-previews { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 14px; }
+.banner-preview { position: relative; isolation: isolate; display: grid; align-items: end; overflow: hidden; min-height: 155px; min-width: 0; max-width: 560px; border-radius: 14px; color: white; background: #152238; }
+.banner-preview-violet { background: #291b45; }
+.banner-preview-forest { background: #14362d; }
+.banner-preview-mobile { max-width: 320px; }
+.banner-preview img { position: absolute; z-index: -2; inset: 0 0 0 auto; width: 80%; height: 100%; object-fit: cover; object-position: right center; }
+.banner-preview::before { position: absolute; z-index: -1; inset: 0; content: ''; background: linear-gradient(90deg, #152238 7%, #152238ed 36%, transparent 100%); }
+.banner-preview-violet::before { background: linear-gradient(90deg, #291b45 7%, #291b45ed 36%, transparent 100%); }
+.banner-preview-forest::before { background: linear-gradient(90deg, #14362d 7%, #14362ded 36%, transparent 100%); }
+.banner-preview > div { max-width: 82%; padding: 20px; overflow-wrap: anywhere; }
+.banner-preview strong { font-size: 20px; }
+.banner-preview p { margin: 5px 0 0; }
+.banner-preview span { display: inline-block; margin-top: 10px; padding: 4px 10px; border-radius: 999px; background: #f0f7ff; color: #1c3049; }
+.banner-locales [aria-pressed=true] { border-color: #2865a4; color: #174e88; background: #edf5ff; }

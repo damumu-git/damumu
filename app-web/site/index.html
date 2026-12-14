@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="/fonts.css" />
     <link rel="stylesheet" href="/site.css" />
     <link rel="stylesheet" href="/neighborhood.css" />
+    <link rel="stylesheet" href="/home-banners.css" />
     <script type="module" src="/site.js"></script>
   </head>
   <body>
@@ -50,6 +51,15 @@
     <main id="main">
       <div id="page" hidden></div>
       <div id="browse" hidden>
+        <section id="home-banners" class="home-banners" aria-label="首页精选" hidden>
+          <article class="home-banner-card">
+            <img alt="" />
+            <div class="home-banner-copy"><h2></h2><p></p><a hidden></a></div>
+          </article>
+          <div class="home-banner-controls" hidden>
+            <button type="button" data-previous aria-label="上一张精选">←</button><output aria-live="polite"></output><button type="button" data-next aria-label="下一张精选">→</button>
+          </div>
+        </section>
         <section class="hero" aria-labelledby="hero-title">
           <div class="hero-copy">
             <p class="eyebrow"><span></span> 韩国线下活动社区</p>

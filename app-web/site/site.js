@@ -11,6 +11,7 @@ import { createFriends } from "/friends.js";
 import { createActivitySeries } from "/activity-series.js";
 import { installSelectMenus } from "/select-menu.js";
 import { imageAccept, validateImageFile } from "/image-file.js";
+import { loadHomeBanners } from "/home-banners.js";
 const apiRoot = "https://api.damumu.com";
 const appStoreLinks = [
   { label: "App Store", url: "" },
@@ -2267,6 +2268,7 @@ async function route() {
     } else {
       const mine = new URLSearchParams(location.search).get("feed") === "mine";
       if (mine && !session) return requireLogin(() => {});
+      if (!mine) void loadHomeBanners(request);
       $("#filters").hidden = true;
       $("#categories").hidden = true;
       $("#gallery-title").textContent = mine ? "我的活动" : "近期活动";

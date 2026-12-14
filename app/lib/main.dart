@@ -26,6 +26,7 @@ import 'recurring_activities.dart';
 import 'member_profile.dart';
 import 'member_level_guide.dart';
 import 'member_level_catalog.dart';
+import 'home_banner.dart';
 import 'user_avatar_image.dart';
 import 'category_service.dart';
 import 'emoji_picture.dart';
@@ -1137,6 +1138,7 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  final _bannerKey = GlobalKey<HomeBannerState>();
   bool _mine = false;
   final LocationService _locationService = LocationService();
   final TextEditingController _searchController = TextEditingController();
@@ -1478,44 +1480,47 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ),
                 ),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    color: _ink,
-                    borderRadius: BorderRadius.circular(AppPalette.radius),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        context.tr('homeEyebrow'),
-                        style: const TextStyle(
-                          fontSize: 10,
-                          color: AppPalette.primary,
-                          letterSpacing: 2,
-                          fontWeight: FontWeight.w700,
+                HomeBanner(
+                  key: _bannerKey,
+                  fallback: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      color: _ink,
+                      borderRadius: BorderRadius.circular(AppPalette.radius),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          context.tr('homeEyebrow'),
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: AppPalette.primary,
+                            letterSpacing: 2,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        context.tr('homeHeroTitle'),
-                        style: const TextStyle(
-                          fontSize: 26,
-                          fontWeight: FontWeight.w700,
-                          height: 1.4,
-                          color: Colors.white,
+                        const SizedBox(height: 12),
+                        Text(
+                          context.tr('homeHeroTitle'),
+                          style: const TextStyle(
+                            fontSize: 26,
+                            fontWeight: FontWeight.w700,
+                            height: 1.4,
+                            color: Colors.white,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        context.tr('homeHeroSubtitle'),
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: Color(0xFFBDD3E2),
+                        const SizedBox(height: 8),
+                        Text(
+                          context.tr('homeHeroSubtitle'),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFFBDD3E2),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
                 const SizedBox(height: 18),
@@ -1645,7 +1650,16 @@ class _HomePageState extends State<HomePage> {
     );
     return widget.onRefresh == null
         ? list
-        : RefreshIndicator(onRefresh: widget.onRefresh!, child: list);
+        : RefreshIndicator(
+            onRefresh: () async {
+              await Future.wait([
+                widget.onRefresh!(),
+                if (_bannerKey.currentState case final banner?)
+                  banner.refresh(),
+              ]);
+            },
+            child: list,
+          );
   }
 
   Widget _homeTabs() => Wrap(
@@ -4048,7 +4062,8 @@ class _PublicUserProfilePageState extends State<PublicUserProfilePage> {
                       ),
                       const SizedBox(height: 6),
                       MemberLevelGuideButton(
-                        profileLevel: (profile['member_level'] as num?)?.toInt(),
+                        profileLevel: (profile['member_level'] as num?)
+                            ?.toInt(),
                         foreground: Colors.white,
                       ),
                       const SizedBox(height: 6),

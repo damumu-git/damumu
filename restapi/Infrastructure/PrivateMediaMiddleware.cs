@@ -36,6 +36,14 @@ public sealed class PrivateMediaMiddleware(RequestDelegate next)
             if (!allowed)
                 throw new ApiException(404, "media_not_found", "图片不存在或无权访问");
         }
+        else if (context.Request.Path.StartsWithSegments("/uploads/home-banners", StringComparison.OrdinalIgnoreCase))
+        {
+            context.Response.Headers.CacheControl = "private,no-store";
+            var url = context.Request.Path.Value;
+            if (!await db.ScalarAsync<bool>($"SELECT EXISTS (SELECT 1 FROM home_banner WHERE image_url=@url AND {Endpoints.HomeBannerEndpoints.Published})",
+                    new { url }, context.RequestAborted))
+                throw new ApiException(404, "media_not_found", "图片不存在或尚未上线");
+        }
         else if (context.Request.Path.StartsWithSegments("/uploads/groups", StringComparison.OrdinalIgnoreCase))
         {
             var storageKey = context.Request.Path.Value!["/uploads/".Length..];

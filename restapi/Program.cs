@@ -252,7 +252,8 @@ app.UseStaticFiles(new StaticFileOptions
         context.Context.Response.Headers.CacheControl = context.Context.Request.Path.StartsWithSegments(
             "/uploads/messages", StringComparison.OrdinalIgnoreCase) ||
             context.Context.Request.Path.StartsWithSegments("/uploads/events", StringComparison.OrdinalIgnoreCase) ||
-            context.Context.Request.Path.StartsWithSegments("/uploads/groups", StringComparison.OrdinalIgnoreCase)
+            context.Context.Request.Path.StartsWithSegments("/uploads/groups", StringComparison.OrdinalIgnoreCase) ||
+            context.Context.Request.Path.StartsWithSegments("/uploads/home-banners", StringComparison.OrdinalIgnoreCase)
             ? "private,no-store" : "public,max-age=31536000,immutable";
         context.Context.Response.Headers["X-Content-Type-Options"] = "nosniff";
     }
@@ -287,6 +288,7 @@ api.MapGovernanceEndpoints();
 api.MapFeedbackEndpoints();
 api.MapAdminEndpoints();
 api.MapMemberLevelEndpoints();
+api.MapHomeBannerEndpoints();
 api.MapSuggestionEndpoints();
 api.MapContentFilterEndpoints();
 api.MapRealtimeEndpoints();
