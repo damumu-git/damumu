@@ -388,6 +388,7 @@ class EventService {
   static Future<Map<String, dynamic>> join(
     String token,
     String eventId, {
+    int partySize = 1,
     String? note,
   }) async {
     final response = await SessionTransport.client
@@ -398,7 +399,7 @@ class EventService {
             'Authorization': 'Bearer $token',
           },
           body: jsonEncode({
-            'partySize': 1,
+            'partySize': partySize,
             'note': note?.trim().isEmpty == true ? null : note?.trim(),
             'shareContact': false,
           }),

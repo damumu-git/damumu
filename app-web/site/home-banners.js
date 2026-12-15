@@ -61,12 +61,20 @@ export async function loadHomeBanners(request) {
   });
   track.replaceChildren(...cards);
 
-  function step(change) {
-    const target = (index + change + cards.length) % cards.length;
+  function scrollToCard(target, instant = false) {
     track.scrollTo({
       left: target * track.clientWidth,
-      behavior: reduceMotion.matches || target !== index + change ? 'instant' : 'smooth',
+      behavior: reduceMotion.matches || instant ? 'instant' : 'smooth',
     });
+  }
+
+  function step(change) {
+    const target = (index + change + cards.length) % cards.length;
+    scrollToCard(target, target !== index + change);
+  }
+
+  function nearestCard() {
+    return Math.min(cards.length - 1, Math.max(0, Math.round(track.scrollLeft / track.clientWidth)));
   }
 
   function updatePosition() {
@@ -77,7 +85,7 @@ export async function loadHomeBanners(request) {
   }
   track.addEventListener('scroll', () => {
     if (!track.clientWidth) return;
-    const next = Math.min(cards.length - 1, Math.max(0, Math.round(track.scrollLeft / track.clientWidth)));
+    const next = nearestCard();
     if (next === index) return;
     index = next;
     updatePosition();
@@ -86,5 +94,40 @@ export async function loadHomeBanners(request) {
   controls.querySelector('[data-previous]').addEventListener('click', () => step(-1));
   controls.querySelector('[data-next]').addEventListener('click', () => step(1));
   controls.hidden = cards.length < 2;
+  track.addEventListener('dragstart', (event) => event.preventDefault());
+  if (cards.length > 1) {
+    track.classList.add('has-mouse-drag');
+    let drag;
+    let suppressClick = false;
+    track.addEventListener('pointerdown', (event) => {
+      if (event.isPrimary) suppressClick = false;
+      if (event.pointerType !== 'mouse' || event.button !== 0) return;
+      drag = { id: event.pointerId, x: event.clientX, offset: track.scrollLeft };
+    });
+    window.addEventListener('pointermove', (event) => {
+      if (drag?.id !== event.pointerId || !(event.buttons & 1)) return;
+      const distance = event.clientX - drag.x;
+      if (!suppressClick) {
+        if (Math.abs(distance) < 5) return;
+        track.classList.add('is-mouse-dragging');
+        suppressClick = true;
+      }
+      track.scrollTo({ left: drag.offset - distance, behavior: 'instant' });
+    });
+    function finishDrag(event) {
+      if (!drag || (event.pointerId != null && drag.id !== event.pointerId)) return;
+      drag = undefined;
+      if (!suppressClick) return;
+      const target = nearestCard();
+      track.classList.remove('is-mouse-dragging');
+      scrollToCard(target);
+    }
+    window.addEventListener('pointerup', finishDrag);
+    window.addEventListener('pointercancel', finishDrag);
+    window.addEventListener('blur', finishDrag);
+    track.addEventListener('click', (event) => {
+      if (suppressClick && event.detail > 0) event.preventDefault();
+    }, { capture: true });
+  }
   updatePosition();
 }

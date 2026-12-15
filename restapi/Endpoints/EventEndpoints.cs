@@ -204,12 +204,8 @@ public static class EventEndpoints
                        beginner_feedback.verified AS beginner_friendly_verified,
                        (e.beginner_friendly_claimed OR
                         beginner_feedback.verified) AS beginner_friendly,
-                       (
-                           SELECT viewer_member.status
-                           FROM event_member viewer_member
-                           WHERE viewer_member.event_id=e.id AND viewer_member.user_id=@viewerId
-                           LIMIT 1
-                       ) AS viewer_membership_status,
+                       viewer_membership.status AS viewer_membership_status,
+                       viewer_membership.party_size AS viewer_party_size,
                        EXISTS (
                            SELECT 1 FROM conversation c
                            JOIN conversation_member cm ON cm.conversation_id=c.id
@@ -227,6 +223,7 @@ public static class EventEndpoints
                 LEFT JOIN system_avatar organizer_avatar
                   ON up.avatar_url='system:'||organizer_avatar.id::text
                 LEFT JOIN trust_snapshot ts ON ts.user_id=e.organizer_user_id
+                LEFT JOIN event_member viewer_membership ON viewer_membership.event_id=e.id AND viewer_membership.user_id=@viewerId
                 LEFT JOIN LATERAL (
                     SELECT count(DISTINCT beginner_endorsement.from_user_id)
                                >= @beginnerFriendlyThreshold AS verified
@@ -644,8 +641,8 @@ public static class EventEndpoints
             CancellationToken ct) =>
         {
             var userId = ApiSupport.RequireUserId(context);
-            if (request.PartySize is < 1 or > 20)
-                throw new ApiException(400, "party_size_invalid", "报名人数需要为 1–20 人");
+            if (request.PartySize is < 1 or > 2)
+                throw new ApiException(400, "party_size_invalid", "报名人数只能选择 1 人或 2 人");
             var member = await db.JoinEventAsync(
                 id, userId, request.PartySize, request.Note, request.ShareContact, ct);
             var activity = await db.QueryOneAsync(

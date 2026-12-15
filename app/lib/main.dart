@@ -3228,6 +3228,7 @@ class _EventDetailPageState extends State<EventDetailPage> {
   Map<String, dynamic>? _detail;
   List<Map<String, dynamic>> _members = const [];
   String? _membershipStatus;
+  int _partySize = 1;
   FeedbackEligibilityData? _feedback;
   Map<String, dynamic>? _seriesStory;
 
@@ -3251,6 +3252,7 @@ class _EventDetailPageState extends State<EventDetailPage> {
         _members = detail.members;
         _feedback = detail.feedback;
         _membershipStatus = detail.item['viewer_membership_status']?.toString();
+        _partySize = (detail.item['viewer_party_size'] as num?)?.toInt() ?? 1;
         widget.event.joined =
             (detail.item['approved_count'] as num?)?.toInt() ??
             widget.event.joined;
@@ -3798,26 +3800,6 @@ class _EventDetailPageState extends State<EventDetailPage> {
   };
 
   Future<void> _join(EventItem e) async {
-    if (e.approval && e.apiId != null) {
-      final accepted = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(context.tr('joiningApply')),
-          content: Text(context.tr('scheduleConflictConsent')),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: Text(context.tr('cancel')),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: Text(context.tr('joiningApply')),
-            ),
-          ],
-        ),
-      );
-      if (accepted != true || !mounted) return;
-    }
     final eventId = e.apiId;
     if (eventId == null) {
       setState(() {
@@ -3834,12 +3816,17 @@ class _EventDetailPageState extends State<EventDetailPage> {
       _showMessageError(context, '该活动暂时无法报名，请刷新后重试');
       return;
     }
-    final note = e.approval ? await _askApplicationNote() : '';
-    if (note == null || !mounted) return;
+    final signup = await _askSignup(approval: e.approval);
+    if (signup == null || !mounted) return;
     setState(() => _joining = true);
     Map<String, dynamic> member;
     try {
-      member = await EventService.join(token, eventId, note: note);
+      member = await EventService.join(
+        token,
+        eventId,
+        partySize: signup.partySize,
+        note: signup.note,
+      );
     } catch (error) {
       if (mounted) _showMessageError(context, '$error');
       if (mounted) setState(() => _joining = false);
@@ -3850,9 +3837,10 @@ class _EventDetailPageState extends State<EventDetailPage> {
     setState(() {
       _joining = false;
       _membershipStatus = status;
+      _partySize = (member['party_size'] as num?)?.toInt() ?? signup.partySize;
       if (status == 'approved') {
         e.isJoined = true;
-        e.joined++;
+        e.joined += _partySize;
       }
     });
     widget.onChanged();
@@ -3913,35 +3901,63 @@ class _EventDetailPageState extends State<EventDetailPage> {
     );
   }
 
-  Future<String?> _askApplicationNote() async {
-    final controller = TextEditingController();
-    final result = await showDialog<String>(
+  Future<({int partySize, String note})?> _askSignup({required bool approval}) {
+    var partySize = 1;
+    var note = '';
+    final submitLabel = context.tr(approval ? 'joiningApply' : 'joinSubmit');
+    return showDialog<({int partySize, String note})>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('申请参加'),
-        content: TextField(
-          controller: controller,
-          maxLength: 500,
-          maxLines: 4,
-          decoration: const InputDecoration(
-            labelText: '申请备注（选填）',
-            hintText: '可以简单介绍自己或说明参加原因',
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: Text(submitLabel),
+          scrollable: true,
+          content: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(context.tr('partySize')),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final count in [1, 2])
+                    ChoiceChip(
+                      label: Text('$count'),
+                      selected: partySize == count,
+                      onSelected: (_) => update(() => partySize = count),
+                    ),
+                ],
+              ),
+              if (approval) ...[
+                const SizedBox(height: 12),
+                Text(context.tr('scheduleConflictConsent')),
+                const SizedBox(height: 12),
+                TextField(
+                  onChanged: (value) => note = value,
+                  maxLength: 500,
+                  maxLines: 3,
+                  decoration: InputDecoration(
+                    labelText: context.tr('joinNoteOptional'),
+                  ),
+                ),
+              ],
+            ],
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(context.tr('cancel')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, (
+                partySize: partySize,
+                note: note,
+              )),
+              child: Text(submitLabel),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, controller.text),
-            child: const Text('提交申请'),
-          ),
-        ],
       ),
     );
-    controller.dispose();
-    return result;
   }
 
   Future<void> _leave(EventItem e) async {
@@ -3955,7 +3971,7 @@ class _EventDetailPageState extends State<EventDetailPage> {
       setState(() {
         _joining = false;
         _membershipStatus = 'withdrawn';
-        if (e.isJoined) e.joined = (e.joined - 1).clamp(0, e.capacity);
+        if (e.isJoined) e.joined = (e.joined - _partySize).clamp(0, e.capacity);
         e.isJoined = false;
       });
       widget.onChanged();

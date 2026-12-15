@@ -11,7 +11,7 @@ import { createFriends } from "/friends.js";
 import { createActivitySeries } from "/activity-series.js";
 import { installSelectMenus } from "/select-menu.js";
 import { imageAccept, validateImageFile } from "/image-file.js";
-import { loadHomeBanners } from "/home-banners.js?v=banner-swipe-2";
+import { loadHomeBanners } from "/home-banners.js?v=banner-drag-1";
 const apiRoot = "https://api.damumu.com";
 const appStoreLinks = [
   { label: "App Store", url: "" },
@@ -1072,7 +1072,7 @@ function showJoin(id) {
   const content = show("报名参加", "reading", true);
   const form = node("form", null, "form");
   form.innerHTML =
-    '<label>参加人数<input name="partySize" type="number" value="1" min="1" max="20" required></label><label>给组织者的话（选填）<textarea name="note" maxlength="300"></textarea></label><button class="button primary" type="submit">确认报名</button>';
+    '<label>参加人数<select name="partySize" required><option value="1">1 人</option><option value="2">2 人</option></select></label><label>给组织者的话（选填）<textarea name="note" maxlength="300"></textarea></label><button class="button primary" type="submit">确认报名</button>';
   content.append(form);
   handleForm(form, content, async (values) => {
     await request("/events/" + encodeURIComponent(id) + "/join", {

@@ -176,6 +176,8 @@ const _strings = <String, Map<String, String>>{
     'joiningResultHelp': '组织者确认后会通过站内消息通知你',
     'scheduleConflictConsent': '确认加入一场活动后，其他时间重叠的待确认申请和候补将自动撤回。',
     'joiningApply': '申请加入',
+    'joinSubmit': '确认报名',
+    'joinNoteOptional': '申请备注（选填）',
 
     'autoLogin30Days': '30 日自动登录',
     'rememberId': '记住 ID（邮箱）',
@@ -845,6 +847,8 @@ const _strings = <String, Map<String, String>>{
     'scheduleConflictConsent':
         'Once you join a confirmed activity, other overlapping pending applications and waitlists are automatically withdrawn.',
     'joiningApply': 'Request to join',
+    'joinSubmit': 'Confirm signup',
+    'joinNoteOptional': 'Application note (optional)',
 
     'autoLogin30Days': 'Stay signed in for 30 days',
     'rememberId': 'Remember ID (email)',
@@ -1562,6 +1566,8 @@ const _strings = <String, Map<String, String>>{
     'scheduleConflictConsent':
         '한 활동에 참여가 확정되면 시간이 겹치는 다른 확인 대기 신청과 대기 명단은 자동 철회돼요.',
     'joiningApply': '참여 신청',
+    'joinSubmit': '신청 확인',
+    'joinNoteOptional': '신청 메시지 (선택)',
 
     'autoLogin30Days': '30일 자동 로그인',
     'rememberId': '아이디(이메일) 저장',

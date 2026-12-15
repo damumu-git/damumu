@@ -7,10 +7,17 @@
   scrollbar-width: none;
   scroll-snap-type: x mandatory;
   overscroll-behavior-x: contain;
+  -webkit-user-select: none;
+  user-select: none;
   border-radius: clamp(1rem, 2.8vw, 2rem);
   box-shadow: 0 1rem 2.6rem #14254324;
 }
 .home-banner-track::-webkit-scrollbar { display: none; }
+.home-banner-track.has-mouse-drag { cursor: grab; }
+.home-banner-track.is-mouse-dragging {
+  cursor: grabbing;
+  scroll-snap-type: none;
+}
 .home-banner-card {
   --banner-ink: #152238;
   --banner-wash: #152238eb;
