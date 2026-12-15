@@ -31,22 +31,21 @@ export async function loadHomeBanners(request) {
   }
   if (!slides.length) return;
 
-  const card = region.querySelector('.home-banner-card');
-  const artwork = card.querySelector('img');
-  const textBlock = card.querySelector('.home-banner-copy');
-  const title = card.querySelector('h2');
-  const description = card.querySelector('p');
-  const action = card.querySelector('a');
+  const track = region.querySelector('.home-banner-track');
+  const template = track.querySelector('.home-banner-card');
   const controls = region.querySelector('.home-banner-controls');
   const position = controls.querySelector('output');
   let index = 0;
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  let motion = [];
-
-  function show() {
-    const { copy, image_url: image, target_path: path, theme } = slides[index];
+  const cards = slides.map(({ copy, image_url: image, target_path: path, theme }) => {
+    const card = template.cloneNode(true);
+    const artwork = card.querySelector('img');
+    const title = card.querySelector('h2');
+    const description = card.querySelector('p');
+    const action = card.querySelector('a');
     card.dataset.theme = themes.has(theme) ? theme : 'ocean';
     artwork.hidden = false;
+    artwork.addEventListener('error', () => { artwork.hidden = true; });
     artwork.src = image;
     title.textContent = copy.title;
     description.textContent = copy.description || '';
@@ -58,52 +57,34 @@ export async function loadHomeBanners(request) {
       action.href = path;
       action.textContent = `${copy.action} →`;
     }
-    position.value = `${index + 1} / ${slides.length}`;
-  }
+    return card;
+  });
+  track.replaceChildren(...cards);
 
   function step(change) {
-    if (slides.length < 2) return;
-    index = (index + change + slides.length) % slides.length;
-    show();
-    motion.forEach((animation) => animation.cancel());
-    motion = reduceMotion.matches ? [] : [artwork, textBlock].map((element) =>
-      element.animate(
-        [{ transform: `translateX(${change * 18}%)`, opacity: .25 }, { transform: 'none', opacity: 1 }],
-        { duration: 260, easing: 'cubic-bezier(.22, .61, .36, 1)' },
-      ),
-    );
+    const target = (index + change + cards.length) % cards.length;
+    track.scrollTo({
+      left: target * track.clientWidth,
+      behavior: reduceMotion.matches || target !== index + change ? 'instant' : 'smooth',
+    });
   }
 
-  artwork.addEventListener('error', () => { artwork.hidden = true; });
+  function updatePosition() {
+    position.value = `${index + 1} / ${cards.length}`;
+    cards.forEach((card, i) => {
+      card.inert = i !== index && !card.contains(document.activeElement);
+    });
+  }
+  track.addEventListener('scroll', () => {
+    if (!track.clientWidth) return;
+    const next = Math.min(cards.length - 1, Math.max(0, Math.round(track.scrollLeft / track.clientWidth)));
+    if (next === index) return;
+    index = next;
+    updatePosition();
+  }, { passive: true });
+  track.addEventListener('focusout', () => queueMicrotask(updatePosition));
   controls.querySelector('[data-previous]').addEventListener('click', () => step(-1));
   controls.querySelector('[data-next]').addEventListener('click', () => step(1));
-  controls.hidden = slides.length < 2;
-  if (slides.length > 1) {
-    card.classList.add('is-swipeable');
-    let start;
-    let suppressClickUntil = 0;
-    card.addEventListener('pointerdown', (event) => {
-      if (!event.isPrimary || event.pointerType !== 'touch') return;
-      suppressClickUntil = 0;
-      start = { id: event.pointerId, x: event.clientX, y: event.clientY };
-    });
-    card.addEventListener('pointercancel', (event) => {
-      if (start?.id === event.pointerId) start = undefined;
-    });
-    card.addEventListener('pointerup', (event) => {
-      if (start?.id !== event.pointerId) return;
-      const x = event.clientX - start.x;
-      const y = event.clientY - start.y;
-      start = undefined;
-      if (Math.abs(x) < 38 || Math.abs(x) <= Math.abs(y) * 1.35) return;
-      suppressClickUntil = performance.now() + 450;
-      step(x < 0 ? 1 : -1);
-    });
-    card.addEventListener('click', (event) => {
-      if (event.detail > 0 && performance.now() < suppressClickUntil) {
-        event.preventDefault();
-      }
-    }, { capture: true });
-  }
-  show();
+  controls.hidden = cards.length < 2;
+  updatePosition();
 }

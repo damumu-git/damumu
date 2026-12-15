@@ -11,7 +11,7 @@ import { createFriends } from "/friends.js";
 import { createActivitySeries } from "/activity-series.js";
 import { installSelectMenus } from "/select-menu.js";
 import { imageAccept, validateImageFile } from "/image-file.js";
-import { loadHomeBanners } from "/home-banners.js?v=banner-swipe-1";
+import { loadHomeBanners } from "/home-banners.js?v=banner-swipe-2";
 const apiRoot = "https://api.damumu.com";
 const appStoreLinks = [
   { label: "App Store", url: "" },

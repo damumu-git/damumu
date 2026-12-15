@@ -62,7 +62,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('See what is happening this weekend'), findsOneWidget);
+      const firstTitle = 'See what is happening this weekend';
+      final viewport = find.byType(PageView);
+      Finder slide(String title) =>
+          find.descendant(of: viewport, matching: find.text(title));
+      final controller = tester.widget<PageView>(viewport).controller!;
+      expect(slide(firstTitle), findsOneWidget);
       expect(find.text('1 / 2'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
@@ -71,28 +76,27 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(next);
       await tester.pumpAndSettle();
-      expect(find.text('封面 2'), findsOneWidget);
+      expect(slide('封面 2'), findsOneWidget);
       expect(find.text('2 / 2'), findsOneWidget);
 
-      final heading = find.text('封面 2');
-      final slowDrag = await tester.startGesture(tester.getCenter(heading));
+      final bounds = tester.getRect(viewport);
+      final slowDrag = await tester.startGesture(
+        Offset(bounds.left + 32, bounds.center.dy),
+      );
       for (var i = 0; i < 8; i++) {
-        await slowDrag.moveBy(const Offset(-11, 0));
+        await slowDrag.moveBy(const Offset(26, 0));
         await tester.pump(const Duration(milliseconds: 100));
+        if (i == 3) expect(controller.page, allOf(greaterThan(0), lessThan(1)));
       }
       await tester.pump(const Duration(milliseconds: 200));
       await slowDrag.up();
-      await tester.pump();
-      expect(find.text('1 / 2'), findsOneWidget);
-      expect(heading, findsOneWidget);
       await tester.pumpAndSettle();
-      final first = find.text('See what is happening this weekend');
-      expect(first, findsOneWidget);
-      expect(heading, findsNothing);
-      await tester.drag(first, const Offset(-12, 0));
+      expect(controller.page, 0);
+      expect(slide(firstTitle), findsOneWidget);
+      await tester.drag(viewport, const Offset(-12, 0));
       await tester.pumpAndSettle();
       expect(find.text('1 / 2'), findsOneWidget);
-      await tester.drag(first, const Offset(0, -54));
+      await tester.drag(viewport, const Offset(0, -54));
       await tester.pumpAndSettle();
       expect(find.text('1 / 2'), findsOneWidget);
       await tester.ensureVisible(next);
@@ -102,13 +106,15 @@ void main() {
 
       tester.view.physicalSize = const Size(840, 460);
       await tester.pumpAndSettle();
-      expect(find.text('封面 2'), findsOneWidget);
+      expect(slide('封面 2'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       bannerCount = 1;
       await tester.state<HomeBannerState>(find.byType(HomeBanner)).refresh();
       await tester.pumpAndSettle();
       expect(next, findsNothing);
+      expect(viewport, findsNothing);
+      final first = find.text(firstTitle);
       expect(first, findsOneWidget);
       await tester.drag(first, const Offset(-110, 0));
       await tester.pumpAndSettle();

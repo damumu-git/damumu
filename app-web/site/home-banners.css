@@ -1,6 +1,16 @@
 .home-banners {
   margin: clamp(1rem, 3vw, 2.75rem) var(--gutter) 0;
 }
+.home-banner-track {
+  display: flex;
+  overflow: auto hidden;
+  scrollbar-width: none;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  border-radius: clamp(1rem, 2.8vw, 2rem);
+  box-shadow: 0 1rem 2.6rem #14254324;
+}
+.home-banner-track::-webkit-scrollbar { display: none; }
 .home-banner-card {
   --banner-ink: #152238;
   --banner-wash: #152238eb;
@@ -12,11 +22,11 @@
   overflow: hidden;
   color: #fff;
   background: var(--banner-ink);
-  border-radius: clamp(1rem, 2.8vw, 2rem);
-  box-shadow: 0 1rem 2.6rem #14254324;
+  flex: 0 0 100%;
+  min-width: 0;
+  scroll-snap-align: start;
 }
 .home-banner-card[data-theme=violet] { --banner-ink: #291b45; --banner-wash: #291b45ed; }
-.home-banner-card.is-swipeable { touch-action: pan-y pinch-zoom; }
 .home-banner-card[data-theme=forest] { --banner-ink: #14362d; --banner-wash: #14362ded; }
 .home-banner-card > img { position: absolute; z-index: -2; inset: 0 0 0 auto; width: 82%; height: 100%; object-fit: cover; object-position: right center; }
 .home-banner-card::before { position: absolute; z-index: -1; inset: 0; content: ''; background: linear-gradient(90deg, var(--banner-ink) 7%, var(--banner-wash) 42%, #10203838 100%); }
@@ -29,8 +39,9 @@
 .home-banner-controls button { min-width: 2.75rem; min-height: 2.75rem; border: 1px solid #dce2f4; border-radius: 999px; background: white; color: #203154; font: inherit; cursor: pointer; }
 .home-banner-controls output { color: #465673; font-variant-numeric: tabular-nums; }
 .home-banners [hidden], .home-banners[hidden] { display: none; }
-.home-banners[aria-busy="true"] > .home-banner-card { background: #eef2f8; box-shadow: none; }
-.home-banners[aria-busy="true"] > .home-banner-card::before { content: none; }
+.home-banners[aria-busy="true"] .home-banner-track { box-shadow: none; }
+.home-banners[aria-busy="true"] .home-banner-card { background: #eef2f8; }
+.home-banners[aria-busy="true"] .home-banner-card::before { content: none; }
 .has-home-banner > .hero { min-height: 0; padding-block: 1.15rem .5rem; background: none; overflow: visible; }
 .has-home-banner > .hero::before { content: none; }
 .has-home-banner > .hero :is(.eyebrow, .intro) { display: none; }
