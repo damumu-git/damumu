@@ -25,6 +25,8 @@ class HomeBannerState extends State<HomeBanner> {
   List<Map<String, dynamic>> _banners = [];
   int _index = 0;
   int _request = 0;
+  int _direction = 1;
+  double _dragDistance = 0;
 
   @override
   void initState() {
@@ -62,9 +64,62 @@ class HomeBannerState extends State<HomeBanner> {
     });
   }
 
-  void _step(int delta) => setState(() {
-    _index = (_index + delta) % _banners.length;
-  });
+  void _step(int delta) {
+    if (_banners.length < 2) return;
+    setState(() {
+      _direction = delta;
+      _index = (_index + delta) % _banners.length;
+    });
+  }
+
+  void _finishDrag(DragEndDetails details) {
+    final velocity = details.primaryVelocity ?? 0;
+    final travel = _dragDistance.abs() >= 38 ? _dragDistance : velocity;
+    if (_dragDistance.abs() >= 38 || velocity.abs() >= 350) {
+      _step(travel < 0 ? 1 : -1);
+    }
+  }
+
+  Widget _transition(BuildContext context, Key cardKey, Widget child) {
+    return ClipRect(
+      child: AnimatedSwitcher(
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 260),
+        switchInCurve: Curves.easeOutCubic,
+        transitionBuilder: (child, animation) {
+          final fade = FadeTransition(opacity: animation, child: child);
+          if (child.key != cardKey) return fade;
+          return SlideTransition(
+            position: Tween(
+              begin: Offset(_direction * .22, 0),
+              end: Offset.zero,
+            ).animate(animation),
+            child: fade,
+          );
+        },
+        layoutBuilder: (current, previous) => Stack(
+          children: [
+            for (final child in previous)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: ExcludeSemantics(
+                    child: OverflowBox(
+                      alignment: Alignment.topCenter,
+                      minHeight: 0,
+                      maxHeight: double.infinity,
+                      child: child,
+                    ),
+                  ),
+                ),
+              ),
+            ?current,
+          ],
+        ),
+        child: KeyedSubtree(key: cardKey, child: child),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -86,158 +141,163 @@ class HomeBannerState extends State<HomeBanner> {
       'forest' => const Color(0xff14362d),
       _ => const Color(0xff152238),
     };
+    final canSwipe = _banners.length > 1;
+    final cardKey = ValueKey(banner['id'] ?? banner['image_url']);
     return Column(
       children: [
         GestureDetector(
-          onHorizontalDragEnd: _banners.length > 1
-              ? (details) {
-                  final speed = details.primaryVelocity ?? 0;
-                  if (speed.abs() > 40) _step(speed < 0 ? 1 : -1);
-                }
+          onHorizontalDragStart: canSwipe ? (_) => _dragDistance = 0 : null,
+          onHorizontalDragUpdate: canSwipe
+              ? (details) => _dragDistance += details.primaryDelta ?? 0
               : null,
+          onHorizontalDragEnd: canSwipe ? _finishDrag : null,
           child: ClipRRect(
             borderRadius: BorderRadius.circular(22),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final width = constraints.maxWidth;
-                final wide = width >= 600;
-                final largeText =
-                    MediaQuery.textScalerOf(context).scale(16) >= 24;
-                final padding = wide ? 32.0 : 20.0;
-                return SizedBox(
-                  width: width,
-                  child: Stack(
-                    fit: StackFit.passthrough,
-                    children: [
-                      Positioned.fill(child: ColoredBox(color: tone)),
-                      Positioned(
-                        right: 0,
-                        top: 0,
-                        bottom: 0,
-                        width: width * (wide ? .76 : .88),
-                        child: Image.network(
-                          banner['image_url'] as String,
-                          key: ValueKey(banner['image_url']),
-                          excludeFromSemantics: true,
-                          alignment: Alignment.centerRight,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                        ),
-                      ),
-                      Positioned.fill(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [
-                                tone,
-                                tone.withValues(alpha: .95),
-                                tone.withValues(alpha: .47),
-                              ],
-                              stops: const [0, .44, 1],
-                            ),
+            child: _transition(
+              context,
+              cardKey,
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final width = constraints.maxWidth;
+                  final wide = width >= 600;
+                  final largeText =
+                      MediaQuery.textScalerOf(context).scale(16) >= 24;
+                  final padding = wide ? 32.0 : 20.0;
+                  return SizedBox(
+                    width: width,
+                    child: Stack(
+                      fit: StackFit.passthrough,
+                      children: [
+                        Positioned.fill(child: ColoredBox(color: tone)),
+                        Positioned(
+                          right: 0,
+                          top: 0,
+                          bottom: 0,
+                          width: width * (wide ? .76 : .88),
+                          child: Image.network(
+                            banner['image_url'] as String,
+                            key: ValueKey(banner['image_url']),
+                            excludeFromSemantics: true,
+                            alignment: Alignment.centerRight,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => const SizedBox.shrink(),
                           ),
                         ),
-                      ),
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight: wide ? 236 : 172,
-                        ),
-                        child: Padding(
-                          padding: EdgeInsets.all(padding),
-                          child: Align(
-                            alignment: Alignment.bottomLeft,
-                            child: SizedBox(
-                              width: largeText
-                                  ? width - padding * 2
-                                  : width * (wide ? .63 : .79),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisAlignment: MainAxisAlignment.end,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Semantics(
-                                    header: true,
-                                    child: Text(
-                                      title,
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: wide
-                                            ? 33
-                                            : (largeText ? 20 : 23),
-                                        fontWeight: FontWeight.w800,
-                                        height: 1.25,
-                                      ),
-                                    ),
-                                  ),
-                                  if (description.isNotEmpty) ...[
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      description,
-                                      style: const TextStyle(
-                                        color: Color(0xffeef5ff),
-                                        height: 1.45,
-                                      ),
-                                    ),
-                                  ],
-                                  if (destination != null &&
-                                      action.isNotEmpty) ...[
-                                    const SizedBox(height: 8),
-                                    FilledButton.icon(
-                                      onPressed: () async {
-                                        try {
-                                          if (await launchUrl(
-                                            destination,
-                                            mode:
-                                                LaunchMode.externalApplication,
-                                          )) {
-                                            return;
-                                          }
-                                        } catch (_) {
-                                          // Some host devices have no handler installed.
-                                        }
-                                        if (context.mounted) {
-                                          ScaffoldMessenger.of(
-                                            context,
-                                          ).showSnackBar(
-                                            SnackBar(
-                                              content: Text(
-                                                context.tr(
-                                                  'homeBannerLinkFailed',
-                                                ),
-                                              ),
-                                            ),
-                                          );
-                                        }
-                                      },
-                                      style: FilledButton.styleFrom(
-                                        backgroundColor: const Color(
-                                          0xffeff7ff,
-                                        ),
-                                        foregroundColor: const Color(
-                                          0xff1c3049,
-                                        ),
-                                      ),
-                                      icon: const Icon(
-                                        Icons.arrow_forward,
-                                        size: 16,
-                                      ),
-                                      label: Text(action),
-                                    ),
-                                  ],
+                        Positioned.fill(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [
+                                  tone,
+                                  tone.withValues(alpha: .95),
+                                  tone.withValues(alpha: .47),
                                 ],
+                                stops: const [0, .44, 1],
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                );
-              },
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: wide ? 236 : 172,
+                          ),
+                          child: Padding(
+                            padding: EdgeInsets.all(padding),
+                            child: Align(
+                              alignment: Alignment.bottomLeft,
+                              child: SizedBox(
+                                width: largeText
+                                    ? width - padding * 2
+                                    : width * (wide ? .63 : .79),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Semantics(
+                                      header: true,
+                                      child: Text(
+                                        title,
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: wide
+                                              ? 33
+                                              : (largeText ? 20 : 23),
+                                          fontWeight: FontWeight.w800,
+                                          height: 1.25,
+                                        ),
+                                      ),
+                                    ),
+                                    if (description.isNotEmpty) ...[
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        description,
+                                        style: const TextStyle(
+                                          color: Color(0xffeef5ff),
+                                          height: 1.45,
+                                        ),
+                                      ),
+                                    ],
+                                    if (destination != null &&
+                                        action.isNotEmpty) ...[
+                                      const SizedBox(height: 8),
+                                      FilledButton.icon(
+                                        onPressed: () async {
+                                          try {
+                                            if (await launchUrl(
+                                              destination,
+                                              mode: LaunchMode
+                                                  .externalApplication,
+                                            )) {
+                                              return;
+                                            }
+                                          } catch (_) {
+                                            // Some host devices have no handler installed.
+                                          }
+                                          if (context.mounted) {
+                                            ScaffoldMessenger.of(
+                                              context,
+                                            ).showSnackBar(
+                                              SnackBar(
+                                                content: Text(
+                                                  context.tr(
+                                                    'homeBannerLinkFailed',
+                                                  ),
+                                                ),
+                                              ),
+                                            );
+                                          }
+                                        },
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: const Color(
+                                            0xffeff7ff,
+                                          ),
+                                          foregroundColor: const Color(
+                                            0xff1c3049,
+                                          ),
+                                        ),
+                                        icon: const Icon(
+                                          Icons.arrow_forward,
+                                          size: 16,
+                                        ),
+                                        label: Text(action),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
             ),
           ),
         ),
-        if (_banners.length > 1)
+        if (canSwipe)
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [

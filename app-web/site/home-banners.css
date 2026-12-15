@@ -16,6 +16,7 @@
   box-shadow: 0 1rem 2.6rem #14254324;
 }
 .home-banner-card[data-theme=violet] { --banner-ink: #291b45; --banner-wash: #291b45ed; }
+.home-banner-card.is-swipeable { touch-action: pan-y pinch-zoom; }
 .home-banner-card[data-theme=forest] { --banner-ink: #14362d; --banner-wash: #14362ded; }
 .home-banner-card > img { position: absolute; z-index: -2; inset: 0 0 0 auto; width: 82%; height: 100%; object-fit: cover; object-position: right center; }
 .home-banner-card::before { position: absolute; z-index: -1; inset: 0; content: ''; background: linear-gradient(90deg, var(--banner-ink) 7%, var(--banner-wash) 42%, #10203838 100%); }
